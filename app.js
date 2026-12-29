@@ -8,8 +8,24 @@ let events = [];
 let activeEventId = "";
 
 // Draft state while Event Setup modal is open
-let setupMode = "edit"; // "edit" | "clone" | "new"
+let setupMode = "edit";
 let draftMealDays = [];
+
+// Meals tab UI state
+let selectedMealDay = "all";
+let potluckFilter = "all"; // "all" | "open" | "mine"
+let openMealEditorKey = null; // e.g., "0-dinner"
+let newPotluckItemDietary = {}; // keyed by list.id
+
+// ===== SAFE HTML ESCAPING =====
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 // ===== DATA LOADING & SAVING =====
 function loadFamilyData() {
@@ -30,6 +46,7 @@ function loadEventsData() {
   const saved = localStorage.getItem(STORAGE_KEY_EVENTS);
   if (saved) {
     events = JSON.parse(saved);
+    upgradeSeededThanksgivingEvent();
   } else {
     events = JSON.parse(JSON.stringify(DEFAULT_EVENTS));
     saveEventsData();
@@ -44,12 +61,46 @@ function loadEventsData() {
   }
 }
 
+// Gently adds the new Lunch/Paper Goods list & sample portion notes to Milestone 3 browser storage
+function upgradeSeededThanksgivingEvent() {
+  const tg = events.find((e) => e.id === "evt-thanksgiving-2026");
+  const defaultTg = DEFAULT_EVENTS[0];
+  if (!tg || !defaultTg) return;
+
+  let changed = false;
+  tg.communalLists = tg.communalLists || [];
+  if (!tg.communalLists.some((l) => l.id === "comm-lunch-goods")) {
+    const lunchList = defaultTg.communalLists.find((l) => l.id === "comm-lunch-goods");
+    if (lunchList) {
+      tg.communalLists.push(JSON.parse(JSON.stringify(lunchList)));
+      changed = true;
+    }
+  }
+
+  (tg.mealDays || []).forEach((day, idx) => {
+    const defDay = defaultTg.mealDays[idx];
+    ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
+      if (day[slotKey] && day[slotKey].note === undefined) {
+        day[slotKey].note = defDay?.[slotKey]?.note || "";
+        changed = true;
+      }
+    });
+  });
+
+  if (changed) saveEventsData();
+}
+
 function saveEventsData() {
   localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(events));
 }
 
 function getActiveEvent() {
   return events.find((e) => e.id === activeEventId) || events[0];
+}
+
+function getCurrentHousehold() {
+  const select = document.getElementById("household-select");
+  return households.find((h) => h.name === select.value) || households[0];
 }
 
 // ===== DATE & AGE HELPERS =====
@@ -78,7 +129,6 @@ function buildDateList(startStr, endStr) {
 
   const dates = [];
   const cursor = new Date(start);
-  // Cap at 14 days so an accidental typo doesn't create hundreds of rows
   while (cursor <= end && dates.length < 14) {
     const y = cursor.getFullYear();
     const m = String(cursor.getMonth() + 1).padStart(2, "0");
@@ -153,7 +203,7 @@ function renderEventSwitcher() {
   switcher.innerHTML = events
     .map(
       (ev) =>
-        `<option value="${ev.id}" ${ev.id === activeEventId ? "selected" : ""}>📅 Gathering: ${ev.title} (${formatDateRangeDisplay(ev.startDate, ev.endDate)})</option>`
+        `<option value="${ev.id}" ${ev.id === activeEventId ? "selected" : ""}>📅 Gathering: ${escapeHtml(ev.title)} (${formatDateRangeDisplay(ev.startDate, ev.endDate)})</option>`
     )
     .join("");
 }
@@ -188,40 +238,42 @@ function renderActiveEvent() {
 
   renderEventSwitcher();
   renderHouseholdCommitments();
+  renderMealsTab();
 }
 
 function renderHouseholdCommitments() {
   const ev = getActiveEvent();
-  const selectedName = document.getElementById("household-select").value;
-  const household = households.find((h) => h.name === selectedName);
+  const household = getCurrentHousehold();
   if (!household) return;
 
   const shortName = household.shortName;
   const items = [];
 
-  // Pull Single-Household meals assigned to this household
   (ev.mealDays || []).forEach((day) => {
     ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
       const slot = day[slotKey];
       if (slot && slot.mode === "single" && slot.chef === shortName) {
         const label = slotKey.charAt(0).toUpperCase() + slotKey.slice(1);
-        items.push(`🍳 <strong>${formatShortDay(day.date)} ${label}:</strong> ${slot.dish || "Assigned Chef"}`);
+        items.push(
+          `🍳 <strong>${formatShortDay(day.date)} ${label}:</strong> ${escapeHtml(slot.dish || "Assigned Chef")}`
+        );
       }
     });
   });
 
-  // Pull Communal / Potluck items claimed by this household
   (ev.communalLists || []).forEach((list) => {
     list.items.forEach((item) => {
       if (item.claimedBy === shortName) {
-        items.push(`🥧 <strong>${list.title}:</strong> ${item.name}`);
+        items.push(
+          `🥧 <strong>${escapeHtml(list.title)}:</strong> ${escapeHtml(item.name)}`
+        );
       }
     });
   });
 
   const listEl = document.getElementById("commitments-list");
   if (items.length === 0) {
-    listEl.innerHTML = `<div class="commitment-item muted-text">No meals or potluck items claimed for ${shortName} on this event yet.</div>`;
+    listEl.innerHTML = `<div class="commitment-item muted-text">No meals or potluck items claimed for ${escapeHtml(shortName)} on this event yet.</div>`;
   } else {
     listEl.innerHTML = items
       .map((html) => `<div class="commitment-item">${html}</div>`)
@@ -235,7 +287,7 @@ function setupHouseholdPicker() {
   const savedHousehold = localStorage.getItem(STORAGE_KEY_HOUSEHOLD);
 
   select.innerHTML = households
-    .map((h) => `<option value="${h.name}">${h.name}</option>`)
+    .map((h) => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`)
     .join("");
 
   if (savedHousehold && households.some((h) => h.name === savedHousehold)) {
@@ -256,14 +308,592 @@ function updateSelectedHouseholdUI(householdName) {
 
   const match = households.find((h) => h.name === householdName);
   const setupBtn = document.getElementById("open-setup-btn");
+  const newCommCard = document.getElementById("new-communal-list-card");
 
   if (match) {
     document.getElementById("role-badge").textContent = match.role;
-    // Only Admins see the Event Setup button
-    setupBtn.style.display = match.role === "Admin" ? "inline-block" : "none";
+    const isAdmin = match.role === "Admin";
+    setupBtn.style.display = isAdmin ? "inline-block" : "none";
+    if (newCommCard) newCommCard.style.display = isAdmin ? "block" : "none";
   }
 
   renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+// ===== MILESTONE 4A: MEALS & POTLUCK SIGN-UPS =====
+function renderDietBadgesHtml(tags) {
+  if (!tags || tags.length === 0) return "";
+  return `<span class="diet-badges-inline">${tags
+    .map((t) => `<span class="diet-mini">${escapeHtml(t)}</span>`)
+    .join("")}</span>`;
+}
+
+function renderMealsTab() {
+  const ev = getActiveEvent();
+  if (!ev) return;
+
+  // Reset day filter if switching events left an old date selected
+  const validDates = (ev.mealDays || []).map((d) => d.date);
+  if (selectedMealDay !== "all" && !validDates.includes(selectedMealDay)) {
+    selectedMealDay = "all";
+  }
+
+  renderMealsSummaryBanner();
+  renderMealsDayStrip(ev);
+  renderDailyMealCards(ev);
+  renderCommunalPotluckLists(ev);
+}
+
+function renderMealsSummaryBanner() {
+  const allMembers = households.flatMap((h) =>
+    h.members.map((m) => ({ ...m, age: calculateAge(m.birthdate) }))
+  );
+
+  const adults = allMembers.filter((m) => m.age >= 18).length;
+  const kids = allMembers.filter((m) => m.age >= 3 && m.age < 18).length;
+  const toddlers = allMembers.filter((m) => m.age < 3).length;
+
+  // Age-weighted portion target: Adults 1.0, Kids 0.7, Under 3 0.25
+  const adultEquiv = Math.round((adults * 1.0 + kids * 0.7 + toddlers * 0.25) * 10) / 10;
+
+  const dietCounts = {};
+  DIETARY_OPTIONS.forEach((d) => (dietCounts[d] = 0));
+  allMembers.forEach((m) => {
+    (m.dietary || []).forEach((tag) => {
+      if (dietCounts[tag] !== undefined) dietCounts[tag]++;
+    });
+  });
+
+  const activeDietSummary = DIETARY_OPTIONS
+    .filter((tag) => dietCounts[tag] > 0)
+    .map((tag) => `${dietCounts[tag]} ${tag}`)
+    .join(", ");
+
+  const dietLine = activeDietSummary
+    ? `Family dietary needs tagged: <strong>${activeDietSummary}</strong>`
+    : `Tip: Tap GF / DF / NF / V on anyone in the Family tab to track allergen counts here.`;
+
+  document.getElementById("meals-headcount-summary").innerHTML = `
+    <strong>🍽️ Portion Target: ~${adultEquiv} Adult-Equivalent Servings</strong>
+    <p>${allMembers.length} people (${adults} adults, ${kids} kids 3–17, ${toddlers} under 3). ${dietLine}</p>
+  `;
+}
+
+function renderMealsDayStrip(ev) {
+  const days = ev.mealDays || [];
+  const pills = [
+    `<button type="button" class="day-pill ${selectedMealDay === "all" ? "active" : ""}" onclick="setMealDayFilter('all')">All Days (${days.length})</button>`
+  ].concat(
+    days.map(
+      (d) =>
+        `<button type="button" class="day-pill ${selectedMealDay === d.date ? "active" : ""}" onclick="setMealDayFilter('${d.date}')">${formatShortDay(d.date)}</button>`
+    )
+  );
+
+  document.getElementById("meals-day-strip").innerHTML = pills.join("");
+}
+
+function setMealDayFilter(dayVal) {
+  selectedMealDay = dayVal;
+  renderMealsTab();
+}
+
+function renderDailyMealCards(ev) {
+  const household = getCurrentHousehold();
+  const myShort = household.shortName;
+  const isAdmin = household.role === "Admin";
+  const container = document.getElementById("meals-daily-list");
+
+  const days = ev.mealDays || [];
+  if (days.length === 0) {
+    container.innerHTML = `<div class="card"><p class="muted-text">No meal days configured yet. Open ⚙️ Event Setup to set dates.</p></div>`;
+    return;
+  }
+
+  const slotLabels = {
+    breakfast: "🌅 Breakfast",
+    lunch: "🥪 Lunch",
+    dinner: "🍲 Dinner"
+  };
+
+  container.innerHTML = days
+    .map((day, dayIdx) => {
+      if (selectedMealDay !== "all" && day.date !== selectedMealDay) return "";
+
+      const slotsHtml = ["breakfast", "lunch", "dinner"]
+        .map((slotKey) => {
+          const slot = day[slotKey];
+          const editorKey = `${dayIdx}-${slotKey}`;
+          const isEditing = openMealEditorKey === editorKey;
+
+          // Mode 1: On Your Own / Leftovers
+          if (slot.mode === "none") {
+            return `
+              <div class="meal-slot-row">
+                <div class="meal-slot-top">
+                  <div>
+                    <div class="meal-type-label">${slotLabels[slotKey]}</div>
+                    <div class="muted-text" style="font-size: 14px; margin-top: 2px;">
+                      ${escapeHtml(slot.dish || "On your own / No assigned meal")}
+                    </div>
+                  </div>
+                  <span class="chef-pill">Free / Leftovers</span>
+                </div>
+              </div>
+            `;
+          }
+
+          // Mode 2: Communal / Potluck Meal
+          if (slot.mode === "communal") {
+            return `
+              <div class="meal-slot-row">
+                <div class="meal-slot-top">
+                  <div>
+                    <div class="meal-type-label">${slotLabels[slotKey]}</div>
+                    <div class="meal-dish-title">${escapeHtml(slot.dish || "Communal Potluck Meal")}</div>
+                  </div>
+                  <span class="chef-pill">🥧 Potluck</span>
+                </div>
+                ${slot.note ? `<div class="portion-note-box">📝 ${escapeHtml(slot.note)}</div>` : ""}
+                <div class="meal-actions-row">
+                  <button type="button" class="btn-small" onclick="scrollToPotluckLists()">
+                    Jump to Potluck Lists ↓
+                  </button>
+                  ${
+                    isAdmin
+                      ? `<button type="button" class="btn-small" onclick="toggleMealEditor('${editorKey}')">${isEditing ? "Close" : "✏️ Edit Title / Note"}</button>`
+                      : ""
+                  }
+                </div>
+                ${isEditing ? renderMealSlotEditorHtml(dayIdx, slotKey, slot, isAdmin, true) : ""}
+              </div>
+            `;
+          }
+
+          // Mode 3: Single Household Meal
+          const isMine = slot.chef === myShort;
+          const isOpen = !slot.chef;
+
+          return `
+            <div class="meal-slot-row ${isMine ? "mine" : ""}">
+              <div class="meal-slot-top">
+                <div>
+                  <div class="meal-type-label">${slotLabels[slotKey]}</div>
+                  <div class="meal-dish-title">
+                    ${escapeHtml(slot.dish || (isOpen ? "Open Meal Slot — Needs a Chef" : "Dish TBD"))}
+                    ${renderDietBadgesHtml(slot.dietary)}
+                  </div>
+                </div>
+                <span class="chef-pill ${isMine ? "mine" : ""}">
+                  ${isOpen ? "Open" : isMine ? `✓ You (${escapeHtml(slot.chef)})` : escapeHtml(slot.chef)}
+                </span>
+              </div>
+
+              ${slot.note ? `<div class="portion-note-box">📝 <strong>Portion / Cook Note:</strong> ${escapeHtml(slot.note)}</div>` : ""}
+
+              <div class="meal-actions-row">
+                ${
+                  isOpen
+                    ? `<button type="button" class="btn-small primary" onclick="claimSingleMeal(${dayIdx}, '${slotKey}')">🙋 Claim as ${escapeHtml(myShort)}</button>`
+                    : ""
+                }
+                ${
+                  isMine || isAdmin || isOpen
+                    ? `<button type="button" class="btn-small" onclick="toggleMealEditor('${editorKey}')">${isEditing ? "Close Editor" : "✏️ Dish, Dietary & Note"}</button>`
+                    : ""
+                }
+                ${
+                  isMine
+                    ? `<button type="button" class="btn-small danger" onclick="releaseSingleMeal(${dayIdx}, '${slotKey}')">Release</button>`
+                    : ""
+                }
+              </div>
+
+              ${isEditing ? renderMealSlotEditorHtml(dayIdx, slotKey, slot, isAdmin, false) : ""}
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="card">
+          <h2>${formatShortDay(day.date)}</h2>
+          ${slotsHtml}
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderMealSlotEditorHtml(dayIdx, slotKey, slot, isAdmin, isCommunal) {
+  const householdOptions = [
+    `<option value="">-- Unassigned (Open) --</option>`,
+    ...households.map(
+      (h) =>
+        `<option value="${escapeHtml(h.shortName)}" ${slot.chef === h.shortName ? "selected" : ""}>${escapeHtml(h.name)}</option>`
+    )
+  ].join("");
+
+  const dietToggles = DIETARY_OPTIONS.map((tag) => {
+    const active = (slot.dietary || []).includes(tag);
+    return `<button type="button" class="diet-tag ${active ? "active" : ""}" onclick="toggleSingleMealDiet(${dayIdx}, '${slotKey}', '${tag}')">${tag}</button>`;
+  }).join("");
+
+  return `
+    <div class="meal-editor-box">
+      <input
+        type="text"
+        id="edit-dish-${dayIdx}-${slotKey}"
+        value="${escapeHtml(slot.dish || "")}"
+        placeholder="${isCommunal ? "Potluck meal title (e.g., Taco Bar)" : "What are you cooking? (e.g., Carnitas)"}"
+      />
+
+      ${
+        !isCommunal && isAdmin
+          ? `<select id="edit-chef-${dayIdx}-${slotKey}">${householdOptions}</select>`
+          : ""
+      }
+
+      ${
+        !isCommunal
+          ? `<div class="dietary-row"><span class="dietary-label">Dietary Tags:</span>${dietToggles}</div>`
+          : ""
+      }
+
+      <textarea
+        id="edit-note-${dayIdx}-${slotKey}"
+        rows="2"
+        placeholder="Portion history or cook's note (e.g., Used 5 lbs ground beef last time, barely enough)"
+      >${escapeHtml(slot.note || "")}</textarea>
+
+      <button type="button" class="btn-small primary" onclick="saveSingleMealEdits(${dayIdx}, '${slotKey}', ${isCommunal})">
+        Save Meal Details
+      </button>
+    </div>
+  `;
+}
+
+function claimSingleMeal(dayIdx, slotKey) {
+  const ev = getActiveEvent();
+  const slot = ev.mealDays?.[dayIdx]?.[slotKey];
+  if (!slot) return;
+
+  slot.chef = getCurrentHousehold().shortName;
+  openMealEditorKey = `${dayIdx}-${slotKey}`;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function releaseSingleMeal(dayIdx, slotKey) {
+  const ev = getActiveEvent();
+  const slot = ev.mealDays?.[dayIdx]?.[slotKey];
+  if (!slot) return;
+
+  slot.chef = "";
+  if (openMealEditorKey === `${dayIdx}-${slotKey}`) openMealEditorKey = null;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function toggleMealEditor(editorKey) {
+  openMealEditorKey = openMealEditorKey === editorKey ? null : editorKey;
+  renderMealsTab();
+}
+
+function toggleSingleMealDiet(dayIdx, slotKey, tag) {
+  const ev = getActiveEvent();
+  const slot = ev.mealDays?.[dayIdx]?.[slotKey];
+  if (!slot) return;
+
+  // Preserve any unsaved text currently typed in the open inputs before re-rendering
+  const dishEl = document.getElementById(`edit-dish-${dayIdx}-${slotKey}`);
+  const noteEl = document.getElementById(`edit-note-${dayIdx}-${slotKey}`);
+  if (dishEl) slot.dish = dishEl.value;
+  if (noteEl) slot.note = noteEl.value;
+
+  slot.dietary = slot.dietary || [];
+  if (slot.dietary.includes(tag)) {
+    slot.dietary = slot.dietary.filter((t) => t !== tag);
+  } else {
+    slot.dietary.push(tag);
+  }
+  saveEventsData();
+  renderMealsTab();
+}
+
+function saveSingleMealEdits(dayIdx, slotKey, isCommunal) {
+  const ev = getActiveEvent();
+  const slot = ev.mealDays?.[dayIdx]?.[slotKey];
+  if (!slot) return;
+
+  const dishEl = document.getElementById(`edit-dish-${dayIdx}-${slotKey}`);
+  const noteEl = document.getElementById(`edit-note-${dayIdx}-${slotKey}`);
+  const chefEl = document.getElementById(`edit-chef-${dayIdx}-${slotKey}`);
+
+  if (dishEl) slot.dish = dishEl.value.trim();
+  if (noteEl) slot.note = noteEl.value.trim();
+
+  if (!isCommunal) {
+    if (chefEl) {
+      slot.chef = chefEl.value;
+    } else if (!slot.chef) {
+      // If a non-admin opened an empty slot and saved a dish, assign them
+      slot.chef = getCurrentHousehold().shortName;
+    }
+  }
+
+  openMealEditorKey = null;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function scrollToPotluckLists() {
+  const anchor = document.getElementById("potluck-lists-anchor");
+  if (anchor) anchor.scrollIntoView({ behavior: "smooth" });
+}
+
+// ===== COMMUNAL / POTLUCK LISTS =====
+function renderCommunalPotluckLists(ev) {
+  const filterBar = document.getElementById("potluck-filter-pills");
+  filterBar.innerHTML = [
+    { key: "all", label: "All" },
+    { key: "open", label: "Open" },
+    { key: "mine", label: "Mine" }
+  ]
+    .map(
+      (f) =>
+        `<button type="button" class="day-pill ${potluckFilter === f.key ? "active" : ""}" style="padding: 5px 10px;" onclick="setPotluckFilter('${f.key}')">${f.label}</button>`
+    )
+    .join("");
+
+  const lists = ev.communalLists || [];
+  const container = document.getElementById("meals-communal-lists");
+  const household = getCurrentHousehold();
+  const myShort = household.shortName;
+  const isAdmin = household.role === "Admin";
+
+  if (lists.length === 0) {
+    container.innerHTML = `<div class="card"><p class="muted-text">No communal sign-up lists on this gathering yet. Add one below!</p></div>`;
+    return;
+  }
+
+  container.innerHTML = lists
+    .map((list, listIdx) => {
+      const claimedCount = list.items.filter((i) => i.claimedBy).length;
+      const draftTags = newPotluckItemDietary[list.id] || [];
+
+      const visibleItemsHtml = list.items
+        .map((item, itemIdx) => {
+          const isOpen = !item.claimedBy;
+          const isMine = item.claimedBy === myShort;
+
+          if (potluckFilter === "open" && !isOpen) return "";
+          if (potluckFilter === "mine" && !isMine) return "";
+
+          let actionHtml = "";
+          if (isOpen) {
+            actionHtml = `<button type="button" class="btn-small primary" onclick="claimPotluckItem(${listIdx}, ${itemIdx})">Claim</button>`;
+          } else if (isMine) {
+            actionHtml = `
+              <button type="button" class="btn-small danger" onclick="releasePotluckItem(${listIdx}, ${itemIdx})">
+                ✓ You • Release
+              </button>
+            `;
+          } else {
+            actionHtml = `
+              <span class="chef-pill">${escapeHtml(item.claimedBy)}</span>
+              ${
+                isAdmin
+                  ? `<button type="button" class="btn-small" title="Clear sign-up" onclick="releasePotluckItem(${listIdx}, ${itemIdx})">✕</button>`
+                  : ""
+              }
+            `;
+          }
+
+          const itemDietRow =
+            isMine || isAdmin
+              ? `<div class="dietary-row" style="margin-top: 4px;">
+                  ${DIETARY_OPTIONS.map((tag) => {
+                    const active = (item.dietary || []).includes(tag);
+                    return `<button type="button" class="diet-tag ${active ? "active" : ""}" onclick="togglePotluckItemDiet(${listIdx}, ${itemIdx}, '${tag}')">${tag}</button>`;
+                  }).join("")}
+                </div>`
+              : "";
+
+          return `
+            <div class="potluck-item-row">
+              <div class="potluck-item-main">
+                <div class="potluck-item-name">
+                  ${escapeHtml(item.name)}
+                  ${renderDietBadgesHtml(item.dietary)}
+                </div>
+                ${itemDietRow}
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                ${actionHtml}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const emptyFilterMsg =
+        !visibleItemsHtml
+          ? `<p class="muted-text" style="padding: 10px 0; font-size: 13px;">No matching items in this filter.</p>`
+          : visibleItemsHtml;
+
+      return `
+        <div class="card">
+          <div class="household-header">
+            <div>
+              <h2 style="margin-bottom: 2px;">${escapeHtml(list.title)}</h2>
+              <p class="muted-text" style="font-size: 12px;">
+                ${claimedCount} of ${list.items.length} items claimed
+              </p>
+            </div>
+          </div>
+
+          <div>${emptyFilterMsg}</div>
+
+          <div class="add-potluck-form">
+            <div class="add-potluck-row">
+              <input
+                type="text"
+                id="new-item-name-${listIdx}"
+                placeholder="Add item (e.g., Deviled Eggs, Ice, Cups)..."
+              />
+            </div>
+            <div class="dietary-row">
+              <span class="dietary-label">Dietary:</span>
+              ${DIETARY_OPTIONS.map((tag) => {
+                const active = draftTags.includes(tag);
+                return `<button type="button" class="diet-tag ${active ? "active" : ""}" onclick="toggleDraftPotluckDiet('${list.id}', '${tag}', ${listIdx})">${tag}</button>`;
+              }).join("")}
+            </div>
+            <div class="meal-actions-row" style="margin-top: 2px;">
+              <button type="button" class="btn-small primary" onclick="addPotluckItem(${listIdx}, true)">
+                + Add & Claim for ${escapeHtml(myShort)}
+              </button>
+              <button type="button" class="btn-small" onclick="addPotluckItem(${listIdx}, false)">
+                + Add as Open Slot
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function setPotluckFilter(filterVal) {
+  potluckFilter = filterVal;
+  renderMealsTab();
+}
+
+function claimPotluckItem(listIdx, itemIdx) {
+  const ev = getActiveEvent();
+  const item = ev.communalLists?.[listIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  item.claimedBy = getCurrentHousehold().shortName;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function releasePotluckItem(listIdx, itemIdx) {
+  const ev = getActiveEvent();
+  const item = ev.communalLists?.[listIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  item.claimedBy = "";
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function togglePotluckItemDiet(listIdx, itemIdx, tag) {
+  const ev = getActiveEvent();
+  const item = ev.communalLists?.[listIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  item.dietary = item.dietary || [];
+  if (item.dietary.includes(tag)) {
+    item.dietary = item.dietary.filter((t) => t !== tag);
+  } else {
+    item.dietary.push(tag);
+  }
+  saveEventsData();
+  renderMealsTab();
+}
+
+function toggleDraftPotluckDiet(listId, tag, listIdx) {
+  const inputEl = document.getElementById(`new-item-name-${listIdx}`);
+  const typedVal = inputEl ? inputEl.value : "";
+
+  const current = newPotluckItemDietary[listId] || [];
+  if (current.includes(tag)) {
+    newPotluckItemDietary[listId] = current.filter((t) => t !== tag);
+  } else {
+    newPotluckItemDietary[listId] = [...current, tag];
+  }
+  renderMealsTab();
+
+  // Restore any typed text after re-rendering
+  const restoredInput = document.getElementById(`new-item-name-${listIdx}`);
+  if (restoredInput) restoredInput.value = typedVal;
+}
+
+function addPotluckItem(listIdx, claimImmediately) {
+  const ev = getActiveEvent();
+  const list = ev.communalLists?.[listIdx];
+  const inputEl = document.getElementById(`new-item-name-${listIdx}`);
+  if (!list || !inputEl) return;
+
+  const name = inputEl.value.trim();
+  if (!name) {
+    alert("Please enter an item name first.");
+    return;
+  }
+
+  const dietary = [...(newPotluckItemDietary[list.id] || [])];
+  list.items.push({
+    name,
+    claimedBy: claimImmediately ? getCurrentHousehold().shortName : "",
+    dietary
+  });
+
+  newPotluckItemDietary[list.id] = [];
+  if (potluckFilter === "open" && claimImmediately) potluckFilter = "all";
+
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderMealsTab();
+}
+
+function createCommunalList() {
+  const inputEl = document.getElementById("new-communal-title");
+  const title = inputEl.value.trim();
+  if (!title) {
+    alert("Please enter a category title (for example: Taco Bar Toppings).");
+    return;
+  }
+
+  const ev = getActiveEvent();
+  ev.communalLists = ev.communalLists || [];
+  ev.communalLists.push({
+    id: "comm-" + Date.now(),
+    title,
+    items: []
+  });
+
+  inputEl.value = "";
+  saveEventsData();
+  renderMealsTab();
 }
 
 // ===== EVENT SETUP MODAL & CLONING LOGIC =====
@@ -279,7 +909,7 @@ function openEventSetupModal(mode = "edit") {
   const cloneSelect = document.getElementById("clone-source-select");
 
   cloneSelect.innerHTML = events
-    .map((ev) => `<option value="${ev.id}">${ev.title}</option>`)
+    .map((ev) => `<option value="${ev.id}">${escapeHtml(ev.title)}</option>`)
     .join("");
 
   if (mode === "edit") {
@@ -314,7 +944,7 @@ function populateSetupFormFromEvent(sourceEvent, isClone) {
 
   draftMealDays = JSON.parse(JSON.stringify(sourceEvent.mealDays || []));
   if (isClone) {
-    // Keep meal modes & dish ideas, clear previous chef assignments
+    // Keep meal modes, dish ideas & portion notes; clear past chef sign-ups
     draftMealDays.forEach((day) => {
       ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
         day[slotKey].chef = day[slotKey].mode === "communal" ? "Potluck" : "";
@@ -353,17 +983,17 @@ function syncDraftMealDaysToDates() {
     if (template) {
       return {
         date: dateStr,
-        breakfast: { ...template.breakfast },
-        lunch: { ...template.lunch },
-        dinner: { ...template.dinner }
+        breakfast: { note: "", ...template.breakfast },
+        lunch: { note: "", ...template.lunch },
+        dinner: { note: "", ...template.dinner }
       };
     }
 
     return {
       date: dateStr,
-      breakfast: { mode: "single", dish: "", chef: "", dietary: [] },
-      lunch: { mode: "communal", dish: "", chef: "Potluck", dietary: [] },
-      dinner: { mode: "single", dish: "", chef: "", dietary: [] }
+      breakfast: { mode: "single", dish: "", chef: "", dietary: [], note: "" },
+      lunch: { mode: "communal", dish: "", chef: "Potluck", dietary: [], note: "" },
+      dinner: { mode: "single", dish: "", chef: "", dietary: [], note: "" }
     };
   });
 
@@ -463,7 +1093,6 @@ function saveEventFromModal() {
     const sourceId = document.getElementById("clone-source-select").value;
     const sourceEv = events.find((e) => e.id === sourceId) || getActiveEvent();
     const clonedCommunal = JSON.parse(JSON.stringify(sourceEv.communalLists || []));
-    // Clear past household claims on cloned potluck lists
     clonedCommunal.forEach((list) => {
       list.items.forEach((item) => {
         item.claimedBy = "";
@@ -487,6 +1116,7 @@ function saveEventFromModal() {
     activeEventId = newEvent.id;
   }
 
+  openMealEditorKey = null;
   saveEventsData();
   localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
   renderActiveEvent();
@@ -528,8 +1158,8 @@ function renderFamilyDirectory(searchTerm = "") {
       return `
         <div class="birthday-row">
           <div>
-            <strong>${m.name}</strong>
-            <span class="muted-text"> • ${m.householdName}</span>
+            <strong>${escapeHtml(m.name)}</strong>
+            <span class="muted-text"> • ${escapeHtml(m.householdName)}</span>
           </div>
           <span class="bday-pill">Turns ${m.bday.turningAge} ${whenText}</span>
         </div>
@@ -577,7 +1207,7 @@ function renderFamilyDirectory(searchTerm = "") {
         <div class="card">
           <div class="household-header">
             <div>
-              <h2 style="margin-bottom: 2px;">${h.name}</h2>
+              <h2 style="margin-bottom: 2px;">${escapeHtml(h.name)}</h2>
               <p class="muted-text" style="font-size: 12px;">
                 ${h.members.length} members • Combined age: ${combinedAge}
               </p>
@@ -599,14 +1229,14 @@ function renderFamilyDirectory(searchTerm = "") {
 
                 const dietButtons = DIETARY_OPTIONS.map((tag) => {
                   const isActive = (m.dietary || []).includes(tag);
-                  return `<button class="diet-tag ${isActive ? "active" : ""}" onclick="toggleDietary('${h.id}', '${m.id}', '${tag}')">${tag}</button>`;
+                  return `<button type="button" class="diet-tag ${isActive ? "active" : ""}" onclick="toggleDietary('${h.id}', '${m.id}', '${tag}')">${tag}</button>`;
                 }).join("");
 
                 return `
                   <div class="member-row">
                     <div class="member-main">
                       <div>
-                        <div class="member-name">${m.name}</div>
+                        <div class="member-name">${escapeHtml(m.name)}</div>
                         <div class="member-sub">Age ${age} • ${formatBirthdate(m.birthdate)}</div>
                       </div>
                       <select class="shirt-select" onchange="changeMemberShirt('${h.id}', '${m.id}', this.value)">
@@ -623,8 +1253,8 @@ function renderFamilyDirectory(searchTerm = "") {
               .join("")}
           </div>
 
-          <button class="add-member-toggle" onclick="toggleAddMemberForm('${h.id}')">
-            + Add Member to ${h.shortName}
+          <button type="button" class="add-member-toggle" onclick="toggleAddMemberForm('${h.id}')">
+            + Add Member to ${escapeHtml(h.shortName)}
           </button>
 
           <div class="add-member-form" id="add-form-${h.id}">
@@ -633,7 +1263,7 @@ function renderFamilyDirectory(searchTerm = "") {
             <select id="new-shirt-${h.id}">
               ${SHIRT_SIZES.map((s) => `<option value="${s}">Shirt Size: ${s}</option>`).join("")}
             </select>
-            <button class="btn-primary" style="margin-top: 4px;" onclick="addFamilyMember('${h.id}')">
+            <button type="button" class="btn-primary" style="margin-top: 4px;" onclick="addFamilyMember('${h.id}')">
               Save Family Member
             </button>
           </div>
@@ -666,6 +1296,7 @@ function toggleDietary(householdId, memberId, tag) {
   }
   saveFamilyData();
   renderFamilyDirectory(document.getElementById("family-search").value);
+  renderMealsSummaryBanner();
 }
 
 function changeHouseholdRole(householdId, newRole) {
@@ -755,6 +1386,8 @@ function setupEventModalListeners() {
   document.getElementById("event-switcher").addEventListener("change", (e) => {
     activeEventId = e.target.value;
     localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
+    openMealEditorKey = null;
+    selectedMealDay = "all";
     renderActiveEvent();
   });
 }
