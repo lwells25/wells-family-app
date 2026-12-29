@@ -1372,21 +1372,15 @@ textarea {
   text-align: center;
 }
 
-.pin-icon-circle {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
+.pin-logo {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  display: block;
   margin: 0 auto 14px;
-  background: rgba(var(--p-rgb), 0.14);
-  color: var(--accent-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pin-icon-circle svg {
-  width: 22px;
-  height: 22px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
 .pin-card h2 {
@@ -1396,6 +1390,12 @@ textarea {
 }
 
 .pin-input {
+  width: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 14px;
   text-align: center;
   font-size: 18px !important;
   font-weight: 800;
