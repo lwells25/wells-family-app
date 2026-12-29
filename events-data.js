@@ -1,9 +1,14 @@
-// Holiday themes tied directly to each event
+// 9 Distinct Holiday & Gathering Themes
 const EVENT_THEMES = {
-  thanksgiving: { label: "🍂 Thanksgiving Theme" },
-  christmas: { label: "🎄 Christmas Theme" },
-  summer: { label: "☀️ Summer Reunion Theme" },
-  camping: { label: "🏕️ Camping Theme" }
+  thanksgiving: { label: "Thanksgiving" },
+  christmas: { label: "Christmas" },
+  july4: { label: "4th of July" },
+  camping: { label: "Camping" },
+  summer: { label: "Summer" },
+  lake: { label: "Lake" },
+  birthday: { label: "Birthday" },
+  baptism: { label: "Baptism" },
+  orangeday: { label: "Orange Day" }
 };
 
 const MEAL_MODES = [
