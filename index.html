@@ -10,37 +10,23 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  </head>
-
-  <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
-    }
-  </script>
-
+  <link rel="apple-touch-icon" href="icons/icon-192.svg" />
+</head>
 <body>
-  <!-- STICKY TOP NAVIGATION -->
   <nav class="top-nav">
     <div class="top-nav-inner">
       <select id="event-switcher" class="event-pill-select" aria-label="Select gathering"></select>
 
       <div class="top-actions">
         <span class="sync-dot" id="sync-status-dot" data-sync="offline" title="Checking sync..."></span>
-        <button type="button" class="icon-btn" id="mode-toggle-btn" title="Toggle color mode" aria-label="Toggle color mode"></button>
 
-        <button type="button" class="icon-btn avatar-btn" id="profile-menu-btn" title="Switch household profile" aria-label="Switch household profile">
-          WF
-        </button>
-
+        <button type="button" class="icon-btn avatar-btn" id="profile-menu-btn" title="Switch household profile" aria-label="Switch household profile">WF</button>
         <div class="dropdown-menu" id="profile-dropdown">
           <div class="dropdown-label">Active Family Profile</div>
           <div id="profile-dropdown-list"></div>
         </div>
 
-        <button type="button" class="icon-btn" id="top-menu-btn" title="Directory & Organizer Menu" aria-label="Open menu">
+        <button type="button" class="icon-btn" id="top-menu-btn" title="Menu" aria-label="Open menu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
             <line x1="4" y1="7" x2="20" y2="7"></line>
             <line x1="4" y1="12" x2="20" y2="12"></line>
@@ -49,29 +35,26 @@
         </button>
 
         <div class="dropdown-menu" id="nav-dropdown">
-          <div class="dropdown-label">Directory</div>
+          <div class="dropdown-label">Navigation</div>
           <button type="button" class="dropdown-item" data-jump="family">
-            <span class="dropdown-item-left">
-              <svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Family Directory</span>
-            </span>
+            <span class="dropdown-item-left">Family Directory</span>
             <span class="muted-text" id="nav-family-count">38</span>
+          </button>
+          <button type="button" class="dropdown-item" data-jump="settings">
+            <span class="dropdown-item-left">App Settings</span>
           </button>
 
           <div id="admin-menu-items">
             <div class="dropdown-divider"></div>
             <div class="dropdown-label">Organizer</div>
+            <button type="button" class="dropdown-item" data-jump="events">
+              <span class="dropdown-item-left">Manage Events</span>
+            </button>
             <button type="button" class="dropdown-item" data-jump="setup">
-              <span class="dropdown-item-left">
-                <svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-                <span>Event Setup</span>
-              </span>
+              <span class="dropdown-item-left">Event Setup</span>
             </button>
             <button type="button" class="dropdown-item" data-jump="admin">
-              <span class="dropdown-item-left">
-                <svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>Admin Controls</span>
-              </span>
+              <span class="dropdown-item-left">Admin Controls</span>
             </button>
           </div>
         </div>
@@ -80,14 +63,14 @@
   </nav>
 
   <div class="container">
-    <!-- TAB 1: HOME HUB -->
+    <!-- HOME -->
     <section id="tab-home" class="tab-panel active">
       <div class="welcome-row">
         <div class="welcome-title" id="welcome-family-heading">Welcome, Wells Family</div>
         <span class="role-chip" id="role-badge">Admin</span>
       </div>
 
-      <div class="hero-card">
+      <button type="button" class="hero-card" id="hero-rsvp-btn">
         <div class="hero-watermark" id="hero-watermark"></div>
         <div class="hero-top">
           <span class="glass-pill" id="event-theme-badge">Thanksgiving</span>
@@ -95,9 +78,9 @@
         </div>
         <h1 id="event-title">Thanksgiving 2026</h1>
         <div class="hero-meta" id="event-meta"></div>
-      </div>
+        <div class="hero-rsvp-hint" id="hero-rsvp-status">Attending · Tap for RSVP & Calendar</div>
+      </button>
 
-      <!-- 2x2 Vector Logistics Grid -->
       <div class="quick-tiles">
         <a class="tile-card primary-tile" id="navigate-btn" href="#" target="_blank">
           <div class="tile-top">
@@ -107,12 +90,12 @@
           <div class="tile-val" id="location-name">Location</div>
         </a>
 
-        <button type="button" class="tile-card" id="wifi-copy-tile" onclick="copyWifiInfo()">
+        <button type="button" class="tile-card" id="wifi-copy-tile" onclick="copyWifiPassword()">
           <div class="tile-top">
-            <span id="wifi-tile-label">Wi-Fi</span>
+            <span class="tile-ssid" id="wifi-ssid-label">Wi-Fi</span>
             <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
           </div>
-          <div class="tile-val" id="location-wifi">—</div>
+          <div class="tile-val" id="wifi-password-val">—</div>
         </button>
 
         <div class="tile-card">
@@ -123,13 +106,13 @@
           <div class="tile-val" id="location-rooms">—</div>
         </div>
 
-        <div class="tile-card">
+        <a class="tile-card" id="checkin-tile-link" href="#" target="_blank" rel="noopener">
           <div class="tile-top">
-            <span>Check-In</span>
-            <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+            <span id="checkin-tile-label">Check-In</span>
+            <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </div>
           <div class="tile-val" id="location-notes">—</div>
-        </div>
+        </a>
       </div>
 
       <div class="card">
@@ -141,12 +124,11 @@
       </div>
     </section>
 
-    <!-- TAB 2: MEALS & SIGN-UPS -->
+    <!-- MEALS -->
     <section id="tab-meals" class="tab-panel">
       <div class="card" id="meals-headcount-summary"></div>
       <div class="day-filter-strip" id="meals-day-strip"></div>
       <div id="meals-daily-list"></div>
-
       <div id="potluck-lists-anchor" class="card-head" style="margin: 18px 2px 10px;">
         <span class="section-label">Potluck Sign-Ups</span>
         <div style="display: flex; gap: 4px;" id="potluck-filter-pills"></div>
@@ -154,35 +136,19 @@
       <div id="meals-communal-lists"></div>
     </section>
 
-    <!-- TAB 3: ITINERARY & LOGISTICS -->
+    <!-- ITINERARY (Schedule -> Ideas -> Travel -> Rooms) -->
     <section id="tab-itinerary" class="tab-panel">
       <div class="subnav-grid" id="itinerary-subnav">
         <button type="button" class="subnav-btn active" onclick="setItinerarySubview('schedule')">Schedule</button>
-        <button type="button" class="subnav-btn" onclick="setItinerarySubview('arrivals')">Travel</button>
-        <button type="button" class="subnav-btn" onclick="setItinerarySubview('rooms')">Rooms</button>
         <button type="button" class="subnav-btn" onclick="setItinerarySubview('ideas')">Ideas</button>
+        <button type="button" class="subnav-btn" onclick="setItinerarySubview('travel')">Travel</button>
+        <button type="button" class="subnav-btn" onclick="setItinerarySubview('rooms')">Rooms</button>
       </div>
 
       <div id="itin-panel-schedule" class="itin-subpanel active">
         <div class="day-filter-strip" id="itin-day-strip"></div>
         <div id="itin-schedule-list"></div>
       </div>
-
-      <div id="itin-panel-arrivals" class="itin-subpanel">
-        <div class="card" id="itin-arrivals-list"></div>
-      </div>
-
-      <div id="itin-panel-rooms" class="itin-subpanel">
-        <div class="card">
-          <div class="card-head">
-            <h2>Sleeping Overview</h2>
-          </div>
-          <p class="muted-text" id="itin-room-overview"></p>
-          <div id="itin-room-overview-editor" style="margin-top: 8px;"></div>
-        </div>
-        <div class="card" id="itin-rooms-list"></div>
-      </div>
-
       <div id="itin-panel-ideas" class="itin-subpanel">
         <div class="card">
           <div class="inline-add-row">
@@ -192,9 +158,20 @@
         </div>
         <div class="card" id="itin-ideas-list"></div>
       </div>
+      <div id="itin-panel-travel" class="itin-subpanel">
+        <div class="card" id="itin-arrivals-list"></div>
+      </div>
+      <div id="itin-panel-rooms" class="itin-subpanel">
+        <div class="card">
+          <div class="card-head"><h2>Sleeping Overview</h2></div>
+          <p class="muted-text" id="itin-room-overview"></p>
+          <div id="itin-room-overview-editor" style="margin-top: 8px;"></div>
+        </div>
+        <div class="card" id="itin-rooms-list"></div>
+      </div>
     </section>
 
-    <!-- TAB 4: GROCERY & PACKING LISTS -->
+    <!-- LISTS -->
     <section id="tab-lists" class="tab-panel">
       <div class="lists-subnav" id="lists-subnav">
         <button type="button" class="subnav-btn active" onclick="setListsSubview('grocery')">Groceries</button>
@@ -203,14 +180,10 @@
 
       <div id="lists-panel-grocery" class="lists-subpanel active">
         <div class="card" id="grocery-progress-banner"></div>
-
         <div class="card">
-          <div class="card-head">
-            <h2 id="grocery-claimed-heading">Signed-Up Dishes</h2>
-          </div>
+          <div class="card-head"><h2 id="grocery-claimed-heading">Signed-Up Dishes</h2></div>
           <div id="grocery-claimed-list"></div>
         </div>
-
         <div class="card">
           <div class="card-head">
             <h2>Extra Groceries</h2>
@@ -232,11 +205,8 @@
           <div style="display: flex; gap: 4px;" id="packing-filter-pills"></div>
         </div>
         <div id="shared-packing-categories"></div>
-
         <div class="card">
-          <div class="card-head">
-            <h2 id="personal-packing-heading">Personal Packing</h2>
-          </div>
+          <div class="card-head"><h2 id="personal-packing-heading">Personal Packing</h2></div>
           <div id="personal-packing-list"></div>
           <div class="add-potluck-form">
             <div class="add-potluck-row">
@@ -248,94 +218,89 @@
       </div>
     </section>
 
-    <!-- TOP-MENU VIEW: FAMILY DIRECTORY -->
+    <!-- FAMILY DIRECTORY -->
     <section id="tab-family" class="tab-panel">
       <div class="card" id="family-visual-stats"></div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>Next Birthdays</h2>
-        </div>
-        <div id="upcoming-birthdays-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>Shirt Totals</h2>
-        </div>
-        <div class="shirt-grid" id="shirt-totals-grid"></div>
-      </div>
-
+      <div class="card"><div class="card-head"><h2>Next Birthdays</h2></div><div id="upcoming-birthdays-list"></div></div>
+      <div class="card"><div class="card-head"><h2>Shirt Totals</h2></div><div class="shirt-grid" id="shirt-totals-grid"></div></div>
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" id="family-search" placeholder="Search name, family, or shirt size..." />
       </div>
-
       <div id="households-directory"></div>
     </section>
 
-    <!-- TOP-MENU VIEW: EVENT SETUP PAGE -->
-    <section id="tab-setup" class="tab-panel">
+    <!-- APP SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><h2>Appearance</h2></div>
+        <div class="potluck-item-row" style="border-top: none; padding-top: 0;">
+          <div>
+            <div class="member-name">Color Mode</div>
+            <div class="member-sub" id="settings-mode-desc">Dark mode active</div>
+          </div>
+          <button type="button" class="btn-small primary" id="settings-mode-toggle" onclick="toggleColorMode()">Switch to Light</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Notifications</h2></div>
+        <p class="muted-text">Per-household reminders and alerts will appear here in a future update.</p>
+      </div>
+    </section>
+
+    <!-- MANAGE EVENTS (ADMIN) -->
+    <section id="tab-events" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>Event Setup</h2>
+          <h2>Manage Events</h2>
+          <button type="button" class="btn-small primary" onclick="navigateToView('setup', 'new')">New Event</button>
         </div>
+        <div id="manage-events-list"></div>
+      </div>
+    </section>
 
+    <!-- EVENT SETUP (ADMIN) -->
+    <section id="tab-setup" class="tab-panel">
+      <div class="card">
+        <div class="card-head"><h2>Event Setup</h2></div>
         <div class="setup-mode-bar">
           <button class="subnav-btn active" type="button" data-mode="edit">Edit Current</button>
-          <button class="subnav-btn" type="button" data-mode="clone">Clone Event</button>
+          <button class="subnav-btn" type="button" data-mode="clone">Clone Template</button>
           <button class="subnav-btn" type="button" data-mode="new">New Blank</button>
         </div>
 
         <div class="form-group" id="clone-source-group" style="display: none;">
-          <label for="clone-source-select">Template Gathering</label>
+          <label for="clone-source-select">Template (Active & Archived Events)</label>
           <select id="clone-source-select"></select>
         </div>
 
-        <div class="form-group">
-          <label for="setup-title">Gathering Name</label>
-          <input type="text" id="setup-title" placeholder="e.g., Lake Powell 2027" />
-        </div>
-
-        <div class="form-group">
-          <label>Event Theme</label>
-          <div class="theme-swatch-grid" id="setup-theme-grid"></div>
-        </div>
+        <div class="form-group"><label for="setup-title">Gathering Name</label><input type="text" id="setup-title" /></div>
+        <div class="form-group"><label>Event Theme</label><div class="theme-swatch-grid" id="setup-theme-grid"></div></div>
 
         <div class="form-group date-row">
-          <div>
-            <label for="setup-start">Start</label>
-            <input type="date" id="setup-start" />
+          <div><label for="setup-start">Start Date</label><input type="date" id="setup-start" /></div>
+          <div><label for="setup-end">End Date</label><input type="date" id="setup-end" /></div>
+        </div>
+
+        <div class="form-group"><label for="setup-location-name">Place Name</label><input type="text" id="setup-location-name" /></div>
+        <div class="form-group"><label for="setup-address">Map Address</label><input type="text" id="setup-address" /></div>
+
+        <div class="form-group date-row">
+          <div><label for="setup-wifi-ssid">Wi-Fi Name</label><input type="text" id="setup-wifi-ssid" placeholder="Network SSID" /></div>
+          <div><label for="setup-wifi-pass">Wi-Fi Password</label><input type="text" id="setup-wifi-pass" placeholder="Copied on tap" /></div>
+        </div>
+
+        <div class="form-group"><label for="setup-checkin-url">Check-In / Airbnb Link</label><input type="url" id="setup-checkin-url" placeholder="https://airbnb.com/..." /></div>
+        <div class="form-group"><label for="setup-notes">Check-In Notes</label><textarea id="setup-notes" rows="2"></textarea></div>
+        <div class="form-group"><label for="setup-rooms">Sleeping Overview</label><textarea id="setup-rooms" rows="2"></textarea></div>
+
+        <div class="form-group">
+          <label>Potluck Categories</label>
+          <div id="setup-potluck-categories"></div>
+          <div class="add-potluck-row" style="margin-top: 8px;">
+            <input type="text" id="setup-new-potluck-title" placeholder="e.g., Taco Bar, Breakfast Sides..." />
+            <button type="button" class="btn-small primary" onclick="addSetupPotluckCategory()">Add</button>
           </div>
-          <div>
-            <label for="setup-end">End</label>
-            <input type="date" id="setup-end" />
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="setup-location-name">Place Name</label>
-          <input type="text" id="setup-location-name" placeholder="e.g., Bear Lake Lodge" />
-        </div>
-
-        <div class="form-group">
-          <label for="setup-address">Map Address</label>
-          <input type="text" id="setup-address" placeholder="Street or park name" />
-        </div>
-
-        <div class="form-group">
-          <label for="setup-wifi">Wi-Fi Info</label>
-          <input type="text" id="setup-wifi" placeholder="Network / Password" />
-        </div>
-
-        <div class="form-group">
-          <label for="setup-notes">Check-In Notes</label>
-          <textarea id="setup-notes" rows="2" placeholder="Gate code, check-in time..."></textarea>
-        </div>
-
-        <div class="form-group">
-          <label for="setup-rooms">Sleeping Overview</label>
-          <textarea id="setup-rooms" rows="2" placeholder="Beds, bunks, RV spots..."></textarea>
         </div>
 
         <div class="form-group">
@@ -347,9 +312,26 @@
       </div>
     </section>
 
-    <!-- TOP-MENU VIEW: ADMIN CONTROLS -->
+    <!-- ADMIN CONTROLS (Export -> Danger Zone Cloud Sync) -->
     <section id="tab-admin" class="tab-panel">
       <div class="card">
+        <div class="card-head">
+          <h2>Household Permissions</h2>
+          <button type="button" class="tip-btn" data-tip="<strong>Admin:</strong> Full setup, event management & role access.<br><strong>Member:</strong> Claim items, check lists & vote.">?</button>
+        </div>
+        <div id="admin-roles-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Export & Backup</h2></div>
+        <div class="meal-actions-row">
+          <button type="button" class="btn-small primary" onclick="exportBackupJson()">Export JSON</button>
+          <button type="button" class="btn-small" onclick="exportGatheringIcs()">Export Calendar (.ics)</button>
+          <button type="button" class="btn-small danger" onclick="resetLocalDemoData()">Reset Defaults</button>
+        </div>
+      </div>
+
+      <div class="card danger-zone">
         <div class="card-head">
           <h2>Cloud Sync & Family PIN</h2>
           <span class="metric-chip accent" id="admin-sync-status-text">Checking...</span>
@@ -371,122 +353,68 @@
           </div>
         </div>
       </div>
-      <div class="card">
-        <div class="card-head">
-          <h2>Household Permissions</h2>
-          <span class="tip-wrap" onclick="toggleTooltip(event, this)">
-            <button type="button" class="tip-btn" aria-label="Permissions info">?</button>
-            <span class="tip-bubble"><strong>Admin:</strong> Full event setup, schedule & role access.<br><strong>Member:</strong> Claim items, check lists & vote on ideas.</span>
-          </span>
-        </div>
-        <div id="admin-roles-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>Potluck Categories</h2>
-        </div>
-        <div id="admin-potluck-categories"></div>
-        <div class="add-potluck-form">
-          <div class="add-potluck-row">
-            <input type="text" id="new-communal-title" placeholder="New category (e.g., Taco Bar)..." />
-            <button class="btn-small primary" type="button" onclick="createCommunalList()">Add</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2>Data Backup</h2>
-        </div>
-        <div class="meal-actions-row">
-          <button type="button" class="btn-small primary" onclick="exportBackupJson()">Export JSON</button>
-          <button type="button" class="btn-small danger" onclick="resetLocalDemoData()">Reset Defaults</button>
-        </div>
-      </div>
     </section>
   </div>
 
-  <!-- 4-TAB BOTTOM NAVIGATION (HOME > MEALS > ITINERARY > LISTS) -->
-  <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="home" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-        <polyline points="9 22 9 12 15 12 15 22"></polyline>
-      </svg>
-      <span>Home</span>
-    </button>
+  <!-- HERO RSVP & CALENDAR MODAL -->
+  <div class="sheet-overlay" id="rsvp-modal">
+    <div class="pin-card" style="text-align: left;">
+      <div class="card-head">
+        <h2 id="rsvp-modal-title">Gathering RSVP</h2>
+        <button type="button" class="btn-small" onclick="closeRsvpModal()">Close</button>
+      </div>
+      <p class="muted-text" id="rsvp-modal-meta" style="margin-bottom: 12px;"></p>
+      <div class="meal-actions-row" style="margin-bottom: 12px;">
+        <button type="button" class="btn-small primary" style="flex: 1;" id="rsvp-yes-btn" onclick="setHomeAttendance(true)">Attending</button>
+        <button type="button" class="btn-small danger" style="flex: 1;" id="rsvp-no-btn" onclick="setHomeAttendance(false)">Not Attending</button>
+      </div>
+      <button type="button" class="btn-primary" id="rsvp-ics-btn" onclick="exportGatheringIcs()">Add to Calendar (.ics)</button>
+    </div>
+  </div>
 
-    <button class="nav-btn" data-tab="meals" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path>
-        <path d="M7 2v20"></path>
-        <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path>
-      </svg>
-      <span>Meals</span>
-    </button>
-
-    <button class="nav-btn" data-tab="itinerary" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line>
-        <line x1="3" y1="10" x2="21" y2="10"></line>
-      </svg>
-      <span>Itinerary</span>
-    </button>
-
-    <button class="nav-btn" data-tab="lists" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m9 11 3 3L22 4"></path>
-        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-      </svg>
-      <span>Lists</span>
-    </button>
-  </nav>
-
-  <!-- FAMILY PIN ACCESS GATE -->
+  <!-- PIN GATE -->
   <div class="pin-overlay" id="pin-gate-overlay">
     <div class="pin-card">
-      <img
-        src="icons/icon-192.svg"
-        alt="Wells Family North Star Emblem"
-        class="pin-logo"
-      />
-
+      <img src="icons/icon-192.svg" alt="Wells Family North Star Emblem" class="pin-logo" />
       <div id="pin-entry-step">
         <h2>Wells Family Access</h2>
         <p class="muted-text">Enter your shared family PIN to unlock and sync live plans.</p>
         <form id="pin-gate-form">
-          <input
-            type="password"
-            id="pin-gate-input"
-            class="pin-input"
-            placeholder="••••"
-            autocomplete="off"
-          />
+          <input type="password" id="pin-gate-input" class="pin-input" placeholder="••••" autocomplete="off" />
           <button type="submit" class="btn-primary" id="pin-unlock-btn">Unlock</button>
         </form>
       </div>
-
       <div id="pin-confirm-new-step" style="display: none;">
         <h2>Set Up New Family PIN?</h2>
-        <p class="muted-text" style="margin-bottom: 14px;">
-          No cloud workspace exists for that PIN yet. Create your family's cloud workspace with this PIN, or go back if it was a typo.
-        </p>
-        <button type="button" class="btn-primary" onclick="confirmNewPinCreation()" style="margin-bottom: 8px;">
-          Create Cloud Workspace
-        </button>
-        <button type="button" class="btn-small" style="width: 100%;" onclick="cancelNewPinCreation()">
-          Go Back & Re-enter PIN
-        </button>
+        <p class="muted-text" style="margin-bottom: 14px;">No cloud workspace exists for that PIN yet.</p>
+        <button type="button" class="btn-primary" onclick="confirmNewPinCreation()" style="margin-bottom: 8px;">Create Cloud Workspace</button>
+        <button type="button" class="btn-small" style="width: 100%;" onclick="cancelNewPinCreation()">Go Back & Re-enter PIN</button>
       </div>
-
       <div class="pin-error" id="pin-gate-error"></div>
     </div>
   </div>
 
-  <!-- Firebase SDKs + App Scripts -->
+  <div class="tooltip-portal" id="tooltip-portal"></div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="home" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="nav-btn" data-tab="meals" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+      <span>Meals</span>
+    </button>
+    <button class="nav-btn" data-tab="itinerary" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>Itinerary</span>
+    </button>
+    <button class="nav-btn" data-tab="lists" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Lists</span>
+    </button>
+  </nav>
+
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js"></script>
@@ -494,5 +422,10 @@
   <script src="events-data.js"></script>
   <script src="app.js"></script>
   <script src="cloud-sync.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
 </body>
 </html>
