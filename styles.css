@@ -1313,3 +1313,100 @@ textarea {
   color: var(--accent-text);
   font-weight: 800;
 }
+
+/* ===== MILESTONE 5: LIVE SYNC DOT & FAMILY PIN GATE ===== */
+.sync-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #64748b;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  flex-shrink: 0;
+}
+
+.sync-dot[data-sync="online"] {
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+}
+
+.sync-dot[data-sync="syncing"] {
+  background: #f59e0b;
+  animation: syncPulse 1s infinite ease-in-out;
+}
+
+.sync-dot[data-sync="offline"] {
+  background: #ef4444;
+}
+
+@keyframes syncPulse {
+  0%, 100% { opacity: 0.4; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.pin-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 12, 19, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 600;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.pin-overlay.open {
+  display: flex;
+}
+
+.pin-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 24px 20px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.pin-icon-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  margin: 0 auto 14px;
+  background: rgba(var(--p-rgb), 0.14);
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-icon-circle svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pin-card h2 {
+  font-size: 19px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.pin-input {
+  text-align: center;
+  font-size: 18px !important;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin: 14px 0 12px;
+}
+
+.pin-error {
+  display: none;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #f87171;
+  line-height: 1.4;
+}

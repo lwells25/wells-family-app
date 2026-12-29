@@ -13,6 +13,7 @@
       <select id="event-switcher" class="event-pill-select" aria-label="Select gathering"></select>
 
       <div class="top-actions">
+        <span class="sync-dot" id="sync-status-dot" data-sync="offline" title="Checking sync..."></span>
         <button type="button" class="icon-btn" id="mode-toggle-btn" title="Toggle color mode" aria-label="Toggle color mode"></button>
 
         <button type="button" class="icon-btn avatar-btn" id="profile-menu-btn" title="Switch household profile" aria-label="Switch household profile">
@@ -335,6 +336,28 @@
     <section id="tab-admin" class="tab-panel">
       <div class="card">
         <div class="card-head">
+          <h2>Cloud Sync & Family PIN</h2>
+          <span class="metric-chip accent" id="admin-sync-status-text">Checking...</span>
+        </div>
+        <div class="potluck-item-row" style="border-top: none; padding-top: 0;">
+          <div>
+            <div class="member-name">Active Family PIN</div>
+            <div class="member-sub" id="admin-current-pin">••••</div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn-small" id="toggle-pin-vis-btn" onclick="toggleAdminPinVisibility()">Show</button>
+            <button type="button" class="btn-small danger" onclick="lockThisDevice()">Lock Device</button>
+          </div>
+        </div>
+        <div class="add-potluck-form">
+          <div class="add-potluck-row">
+            <input type="text" id="new-family-pin-input" placeholder="Set new Family PIN (4+ chars)..." />
+            <button type="button" class="btn-small primary" onclick="rotateFamilyPin()">Update PIN</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
           <h2>Household Permissions</h2>
           <span class="tip-wrap" onclick="toggleTooltip(event, this)">
             <button type="button" class="tip-btn" aria-label="Permissions info">?</button>
@@ -407,8 +430,55 @@
     </button>
   </nav>
 
+  <!-- FAMILY PIN ACCESS GATE -->
+  <div class="pin-overlay" id="pin-gate-overlay">
+    <div class="pin-card">
+      <div class="pin-icon-circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </div>
+
+      <div id="pin-entry-step">
+        <h2>Wells Family Access</h2>
+        <p class="muted-text">Enter your shared family PIN to unlock and sync live plans.</p>
+        <form id="pin-gate-form">
+          <input
+            type="password"
+            id="pin-gate-input"
+            class="pin-input"
+            placeholder="••••"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn-primary" id="pin-unlock-btn">Unlock</button>
+        </form>
+      </div>
+
+      <div id="pin-confirm-new-step" style="display: none;">
+        <h2>Set Up New Family PIN?</h2>
+        <p class="muted-text" style="margin-bottom: 14px;">
+          No cloud workspace exists for that PIN yet. Create your family's cloud workspace with this PIN, or go back if it was a typo.
+        </p>
+        <button type="button" class="btn-primary" onclick="confirmNewPinCreation()" style="margin-bottom: 8px;">
+          Create Cloud Workspace
+        </button>
+        <button type="button" class="btn-small" style="width: 100%;" onclick="cancelNewPinCreation()">
+          Go Back & Re-enter PIN
+        </button>
+      </div>
+
+      <div class="pin-error" id="pin-gate-error"></div>
+    </div>
+  </div>
+
+  <!-- Firebase SDKs + App Scripts -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
   <script src="family-data.js"></script>
   <script src="events-data.js"></script>
   <script src="app.js"></script>
+  <script src="cloud-sync.js"></script>
 </body>
 </html>
