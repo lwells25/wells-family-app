@@ -90,13 +90,32 @@
     <!-- TAB 5: FAMILY DIRECTORY -->
     <section id="tab-family" class="tab-panel">
       <div class="card">
-        <h2>Wells Family Directory (38 Members)</h2>
-        <p class="muted-text">
-          Next up in Milestone 2: All 7 households with auto-calculated ages, upcoming birthdays, shirt size totals, and dietary tags.
-        </p>
+        <h2>Family Headcount Breakdown</h2>
+        <p class="muted-text">Auto-calculated from birthdays to power meal quantities.</p>
+        <div class="stats-grid" id="family-stats-grid"></div>
       </div>
+
+      <div class="card">
+        <h2>🎂 Next Upcoming Birthdays</h2>
+        <div id="upcoming-birthdays-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>👕 Shirt Size Totals</h2>
+        <p class="muted-text">Updates automatically whenever someone changes sizes below.</p>
+        <div class="shirt-grid" id="shirt-totals-grid"></div>
+      </div>
+
+      <div class="filter-bar">
+        <input
+          type="text"
+          id="family-search"
+          placeholder="Search name, household, or shirt size..."
+        />
+      </div>
+
+      <div id="households-directory"></div>
     </section>
-  </div>
 
   <!-- Clickable 5-Tab Bottom Navigation -->
   <nav class="bottom-nav">
@@ -122,6 +141,7 @@
     </button>
   </nav>
 
+  <script src="family-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
