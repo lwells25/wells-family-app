@@ -587,3 +587,165 @@ input[type="text"], input[type="password"], input[type="url"], input[type="date"
 .event-archived-note {
   font-size: 11px; color: var(--muted); margin-top: 4px; font-style: italic;
 }
+
+/* ===== SOLID ID BADGE PILLS (UNIFIED IDENTITY) ===== */
+.id-badge-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 40px; padding: 3px 8px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.45px;
+  line-height: 1.25; white-space: nowrap; flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+.id-badge-pill.mine {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(255, 255, 255, 0.45);
+}
+[data-mode="light"] .id-badge-pill.mine {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(15, 23, 42, 0.35);
+}
+
+.idea-meta-row {
+  display: flex; align-items: center; gap: 6px; margin-top: 4px;
+  font-size: 12px; color: var(--muted);
+}
+
+.profile-child-item {
+  padding-left: 24px;
+}
+.profile-role-meta {
+  font-size: 10px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.35px;
+}
+
+/* ===== FAMILY DIRECTORY: COLOR-CODED HEADERS & CRUD ===== */
+.family-dir-card {
+  padding: 0; overflow: hidden;
+  border-color: color-mix(in srgb, var(--hh-color, var(--primary)) 45%, var(--border));
+}
+.family-dir-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hh-color, var(--primary)) 26%, var(--surface)) 0%, color-mix(in srgb, var(--hh-color, var(--primary)) 12%, var(--surface)) 100%);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--hh-color, var(--primary)) 45%, var(--border));
+}
+[data-mode="light"] .family-dir-header {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hh-color, var(--primary)) 18%, #ffffff) 0%, color-mix(in srgb, var(--hh-color, var(--primary)) 8%, #ffffff) 100%);
+}
+.family-dir-header-left {
+  display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1;
+}
+.family-dir-header-left h2 {
+  font-size: 15px; font-weight: 800; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.family-dir-header-right {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
+.family-dir-body {
+  padding: 10px 15px 15px;
+}
+.family-dir-body .member-row:first-of-type {
+  border-top: none; padding-top: 2px;
+}
+
+.edit-family-box, .add-family-card {
+  margin-bottom: 12px; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.add-family-card {
+  background: var(--surface); border-radius: 16px; padding: 14px;
+}
+.add-family-trigger {
+  margin-bottom: 12px; width: 100%;
+  background: rgba(var(--p-rgb), 0.12);
+  border: 1.5px dashed rgba(var(--p-rgb), 0.45);
+  color: var(--accent-text);
+  padding: 10px 14px; border-radius: 12px;
+  font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.add-family-trigger:hover { background: rgba(var(--p-rgb), 0.18); }
+
+.member-name-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.role-mini-chip {
+  display: inline-flex; align-items: center;
+  font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px;
+  padding: 2px 6px; border-radius: 999px;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.role-mini-chip.role-admin {
+  background: rgba(var(--p-rgb), 0.16); color: var(--accent-text); border-color: rgba(var(--p-rgb), 0.35);
+}
+.role-mini-chip.role-member {
+  background: rgba(16, 185, 129, 0.15); color: #34d399; border-color: rgba(16, 185, 129, 0.35);
+}
+[data-mode="light"] .role-mini-chip.role-member { color: #047857; }
+.role-mini-chip.role-dependant {
+  background: rgba(148, 163, 184, 0.14); color: var(--muted); border-color: rgba(148, 163, 184, 0.3);
+}
+
+/* ===== ADMIN CONTROLS: EXPANDABLE FAMILY CARDS & MEMBER PERMISSIONS ===== */
+.admin-hh-card {
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-2); margin-bottom: 10px; overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.admin-hh-card:last-child { margin-bottom: 0; }
+.admin-hh-card.open {
+  border-color: color-mix(in srgb, var(--hh-color, var(--primary)) 55%, var(--border));
+}
+.admin-hh-head {
+  width: 100%; background: none; border: none; color: var(--text);
+  padding: 12px 13px; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; cursor: pointer; text-align: left; font-family: inherit;
+}
+.admin-hh-head:hover { background: rgba(255, 255, 255, 0.03); }
+[data-mode="light"] .admin-hh-head:hover { background: rgba(15, 23, 42, 0.03); }
+.admin-hh-head-left {
+  display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1;
+}
+.admin-hh-head-right {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+}
+.admin-hh-card.open .accordion-chevron { transform: rotate(180deg); }
+
+.admin-hh-style-bar {
+  padding: 0 13px 12px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap;
+}
+.admin-hh-members {
+  display: none; border-top: 1px solid var(--border);
+  background: var(--surface); padding: 12px 13px;
+}
+.admin-hh-card.open .admin-hh-members { display: block; }
+
+.admin-perm-section-label {
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.55px;
+  color: var(--muted); margin: 4px 0 6px;
+}
+.admin-unit-row {
+  padding: 10px; border-radius: 11px;
+  background: color-mix(in srgb, var(--hh-color, var(--primary)) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--hh-color, var(--primary)) 32%, var(--border));
+  margin-bottom: 12px;
+}
+.admin-member-row {
+  padding: 10px 0; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.admin-member-row:first-of-type { border-top: none; }
+.admin-child-badge-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 8px; border-radius: 9px;
+  background: var(--surface-2); border: 1px dashed var(--border);
+}
+.admin-role-select {
+  width: auto !important; padding: 5px 10px !important;
+  font-size: 12px !important; font-weight: 700; flex-shrink: 0;
+}
+.inline-heading-with-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+}

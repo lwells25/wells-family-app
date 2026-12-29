@@ -237,8 +237,9 @@
       <div class="card"><div class="card-head"><h2>Shirt Totals</h2></div><div class="shirt-grid" id="shirt-totals-grid"></div></div>
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="family-search" placeholder="Search name, family, or shirt size..." />
+        <input type="text" id="family-search" placeholder="Search name, family, ID, or shirt size..." />
       </div>
+      <div id="family-admin-actions"></div>
       <div id="households-directory"></div>
     </section>
 
@@ -328,8 +329,8 @@
     <section id="tab-admin" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>Household Badges & Roles</h2>
-          <button type="button" class="tip-btn" data-tip="<strong>Badges:</strong> Set a unique 2–4 letter code & color for each family.<br><strong>Roles:</strong> Members don't see Admin Controls.">?</button>
+          <h2>Household Badges & Permissions</h2>
+          <button type="button" class="tip-btn" data-tip="<strong>Badges:</strong> Set a 2–4 letter ID & color for each family.<br><strong>Permissions:</strong> Tap a family card to manage parent unit & individual child roles (Admin, Member, Dependant). Kids under 18 default to Dependant and auto-promote to Member at 18.">?</button>
         </div>
         <div id="admin-roles-list"></div>
       </div>

@@ -1,8 +1,10 @@
 const STORAGE_KEY_HOUSEHOLD = "wells_selected_household";
+const STORAGE_KEY_PROFILE_ID = "wells_selected_profile_id";
 const STORAGE_KEY_FAMILY_DATA = "wells_family_directory_v1";
 const STORAGE_KEY_EVENTS = "wells_events_v1";
 const STORAGE_KEY_ACTIVE_EVENT_ID = "wells_active_event_id";
 const STORAGE_KEY_COLOR_MODE = "wells_color_mode";
+const MEMBER_ROLES = ["Admin", "Member", "Dependant"];
 
 const ALL_THEMES = {
   thanksgiving: { label: "Thanksgiving" },
@@ -44,8 +46,14 @@ let households = [];
 let events = [];
 let activeEventId = "";
 let selectedHouseholdName = "";
+let selectedProfileId = "";
 let colorMode = "dark";
 let currentTab = "home";
+let openAdminFamilyIds = {};
+let openEditFamilyId = null;
+let openEditMemberKey = null;
+let isAddFamilyFormOpen = false;
+let newFamilyColor = "#c98a2c";
 
 let setupMode = "edit";
 let selectedSetupTheme = "thanksgiving";
@@ -104,17 +112,135 @@ function inferDefaultBadge(h, idx) {
   return { badge: fallback, color: BADGE_COLOR_PALETTE[idx % BADGE_COLOR_PALETTE.length] };
 }
 
-function ensureHouseholdBadgeFields() {
+function getContrastTextColor(hex) {
+  const c = String(hex || "").replace("#", "");
+  if (c.length !== 6) return "#ffffff";
+  const r = parseInt(c.slice(0, 2), 16);
+  const g = parseInt(c.slice(2, 4), 16);
+  const b = parseInt(c.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.68 ? "#0f172a" : "#ffffff";
+}
+
+function inferChildBadge(m, h) {
+  const first = String(m?.name || "").trim().split(/\s+/)[0] || "KID";
+  const letters = first.replace(/[^a-zA-Z]/g, "").toUpperCase();
+  const base = letters.slice(0, 4) || "KID";
+  if (base !== h?.badge) return base;
+  const fullLetters = String(m?.name || "").replace(/[^a-zA-Z]/g, "").toUpperCase();
+  return fullLetters.slice(0, 4) || base;
+}
+
+function ensureHouseholdFields() {
   households.forEach((h, idx) => {
     const def = inferDefaultBadge(h, idx);
     if (!h.badge) h.badge = def.badge;
+    h.badge = String(h.badge).trim().toUpperCase().slice(0, 4) || def.badge;
     if (!h.badgeColor) h.badgeColor = def.color;
+    if (h.role !== "Admin" && h.role !== "Member") h.role = "Member";
+    if (!Array.isArray(h.members)) h.members = [];
+
+    const hasExplicitParents = h.members.some((m) => typeof m.isParent === "boolean");
+    if (!hasExplicitParents) {
+      h.members.forEach((m, mIdx) => {
+        const age = m.birthdate ? calculateAge(m.birthdate) : 0;
+        m.isParent = mIdx < 2 && age >= 18;
+      });
+    }
+
+    h.members.forEach((m) => {
+      if (m.isParent) return;
+      const age = m.birthdate ? calculateAge(m.birthdate) : 0;
+      if (!MEMBER_ROLES.includes(m.role)) {
+        m.role = age >= 18 ? "Member" : "Dependant";
+        if (age >= 18) m.autoPromoted18 = true;
+      } else if (age >= 18 && !m.autoPromoted18 && m.role === "Dependant") {
+        m.role = "Member";
+        m.autoPromoted18 = true;
+      }
+      if (m.role === "Member" || m.role === "Admin") {
+        m.badge = String(m.badge || inferChildBadge(m, h)).trim().toUpperCase().slice(0, 4) || "KID";
+      }
+    });
   });
+}
+
+function ensureHouseholdBadgeFields() {
+  ensureHouseholdFields();
+}
+
+function getChildProfileId(h, m) {
+  return `${h.id}::${m.id}`;
+}
+
+function isMemberIndependent(m) {
+  return Boolean(m && !m.isParent && (m.role === "Member" || m.role === "Admin"));
+}
+
+function getAllSelectableProfiles() {
+  ensureHouseholdFields();
+  const out = [];
+  households.forEach((h) => {
+    out.push({
+      profileId: h.id,
+      ownerKey: h.shortName || h.id,
+      listKey: h.id,
+      badge: h.badge,
+      color: h.badgeColor,
+      role: h.role,
+      displayName: formatFamilyTitle(h.name),
+      welcomeName: formatFamilyTitle(h.name),
+      household: h,
+      member: null,
+      isChild: false
+    });
+    h.members.forEach((m) => {
+      if (!isMemberIndependent(m)) return;
+      out.push({
+        profileId: getChildProfileId(h, m),
+        ownerKey: getChildProfileId(h, m),
+        listKey: getChildProfileId(h, m),
+        badge: m.badge || inferChildBadge(m, h),
+        color: h.badgeColor,
+        role: m.role,
+        displayName: m.name,
+        welcomeName: String(m.name || "").trim().split(/\s+/)[0] || m.name,
+        household: h,
+        member: m,
+        isChild: true
+      });
+    });
+  });
+  return out;
+}
+
+function getActiveProfile() {
+  const profiles = getAllSelectableProfiles();
+  let match = profiles.find((p) => p.profileId === selectedProfileId);
+  if (!match && selectedHouseholdName) {
+    match = profiles.find((p) => !p.isChild && p.household.name === selectedHouseholdName);
+  }
+  if (!match) match = profiles[0];
+  if (match) {
+    if (selectedProfileId !== match.profileId) {
+      selectedProfileId = match.profileId;
+      localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+    }
+    if (selectedHouseholdName !== match.household.name) {
+      selectedHouseholdName = match.household.name;
+      localStorage.setItem(STORAGE_KEY_HOUSEHOLD, selectedHouseholdName);
+    }
+  }
+  return match;
+}
+
+function isAdminUser() {
+  return getActiveProfile()?.role === "Admin";
 }
 
 function getHouseholdInitials(h) {
   if (!h) return "WF";
-  if (!h.badge) ensureHouseholdBadgeFields();
+  if (!h.badge) ensureHouseholdFields();
   return h.badge || "WF";
 }
 
@@ -122,12 +248,59 @@ function getHouseholdByShortName(shortName) {
   return households.find((h) => h.shortName === shortName) || null;
 }
 
+function resolveOwnerInfo(ownerKey) {
+  if (!ownerKey) return null;
+  ensureHouseholdFields();
+  const key = String(ownerKey);
+  const profiles = getAllSelectableProfiles();
+  const childExact = profiles.find((p) => p.isChild && (p.profileId === key || p.member.id === key));
+  if (childExact) return childExact;
+  const hhExact = profiles.find((p) => !p.isChild && (p.household.shortName === key || p.household.id === key));
+  if (hhExact) return hhExact;
+  const hhBadge = profiles.find((p) => !p.isChild && p.household.badge === key);
+  if (hhBadge) return hhBadge;
+  const childBadge = profiles.find((p) => p.isChild && p.badge === key);
+  if (childBadge) return childBadge;
+  return null;
+}
+
+function isClaimedByActiveProfile(ownerKey, profile = getActiveProfile()) {
+  if (!ownerKey || !profile) return false;
+  const key = String(ownerKey);
+  if (profile.isChild) {
+    return key === profile.profileId || key === profile.member.id;
+  }
+  if (key.includes("::")) return false;
+  if (key === profile.household.shortName || key === profile.household.id) return true;
+  if (key === profile.household.badge) {
+    const childSameBadge = households.some((h) => h.members.some((m) => isMemberIndependent(m) && m.badge === key));
+    return !childSameBadge;
+  }
+  return false;
+}
+
+function renderSolidBadgeHtml(badge, color, isMine = false) {
+  const bg = color || "#64748b";
+  const fg = getContrastTextColor(bg);
+  return `<span class="id-badge-pill${isMine ? " mine" : ""}" style="background:${escapeHtml(bg)};color:${fg};">${escapeHtml(badge)}</span>`;
+}
+
+function renderHouseholdBadgeHtml(target, isMine = false) {
+  if (!target) return "";
+  const badge = target.badge || "WF";
+  const color = target.color || target.badgeColor || "#64748b";
+  return renderSolidBadgeHtml(badge, color, isMine);
+}
+
+function renderIdBadgePill(ownerKey, isMine = false, emptyLabel = "Open") {
+  if (!ownerKey) return `<span class="chef-pill">${escapeHtml(emptyLabel)}</span>`;
+  const info = resolveOwnerInfo(ownerKey);
+  if (!info) return `<span class="chef-pill">${escapeHtml(ownerKey)}</span>`;
+  return renderSolidBadgeHtml(info.badge, info.color, isMine);
+}
+
 function renderChefPillHtml(shortName, isMine = false) {
-  if (!shortName) return `<span class="chef-pill">Open</span>`;
-  const hh = getHouseholdByShortName(shortName);
-  const dot = hh ? `<span class="hh-dot" style="background:${escapeHtml(hh.badgeColor)};"></span>` : "";
-  const label = hh ? `${hh.badge} · ${shortName}` : shortName;
-  return `<span class="chef-pill ${isMine ? "mine" : ""}">${dot}<span>${escapeHtml(label)}</span></span>`;
+  return renderIdBadgePill(shortName, isMine, "Open");
 }
 function parseLocalDate(dateStr) {
   const [y, m, d] = String(dateStr || "2026-01-01").split("-").map(Number);
@@ -399,9 +572,20 @@ function toggleColorMode() {
 function loadFamilyData() {
   const saved = localStorage.getItem(STORAGE_KEY_FAMILY_DATA);
   households = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_HOUSEHOLDS));
+  ensureHouseholdFields();
   if (!saved) saveFamilyData();
+  const savedProfile = localStorage.getItem(STORAGE_KEY_PROFILE_ID);
   const savedH = localStorage.getItem(STORAGE_KEY_HOUSEHOLD);
-  selectedHouseholdName = (savedH && households.some((h) => h.name === savedH)) ? savedH : households[0].name;
+  const profiles = getAllSelectableProfiles();
+  if (savedProfile && profiles.some((p) => p.profileId === savedProfile)) {
+    selectedProfileId = savedProfile;
+    selectedHouseholdName = profiles.find((p) => p.profileId === savedProfile).household.name;
+  } else {
+    selectedHouseholdName = (savedH && households.some((h) => h.name === savedH)) ? savedH : households[0].name;
+    selectedProfileId = (households.find((h) => h.name === selectedHouseholdName) || households[0]).id;
+  }
+  localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+  localStorage.setItem(STORAGE_KEY_HOUSEHOLD, selectedHouseholdName);
 }
 function saveFamilyData() { localStorage.setItem(STORAGE_KEY_FAMILY_DATA, JSON.stringify(households)); }
 
@@ -473,8 +657,14 @@ function ensureEventLogisticsFields(ev) {
 }
 function saveEventsData() { localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(events)); }
 function getActiveEvent() { return events.find((e) => e.id === activeEventId) || events[0]; }
-function getCurrentHousehold() { return households.find((h) => h.name === selectedHouseholdName) || households[0]; }
-function getHouseholdListState(ev, id) { ensureEventLogisticsFields(ev); return ev.householdLists[id]; }
+function getCurrentHousehold() { return getActiveProfile()?.household || households[0]; }
+function getHouseholdListState(ev, listKey) {
+  ensureEventLogisticsFields(ev);
+  if (!ev.householdLists[listKey]) {
+    ev.householdLists[listKey] = { checkedAutoKeys: {}, dishIngredients: {}, customGroceries: [], personalPacking: [], gearSubItems: {} };
+  }
+  return ev.householdLists[listKey];
+}
 
 function getAttendanceStats(ev, specificDate = null) {
   const activeHouseholds = [];
@@ -581,33 +771,49 @@ function jumpToCommitment(kind, a = "", b = 0, c = 0) {
 }
 
 function renderProfileDropdown() {
-  ensureHouseholdBadgeFields();
-  const my = getCurrentHousehold();
+  const profile = getActiveProfile();
   const btn = document.getElementById("profile-menu-btn");
-  btn.textContent = my.badge;
-  btn.style.background = my.badgeColor;
+  btn.textContent = profile.badge;
+  btn.style.background = profile.color;
+  btn.style.color = getContrastTextColor(profile.color);
 
-  const isAdmin = my.role === "Admin";
+  const isAdmin = profile.role === "Admin";
   const adminItem = document.getElementById("menu-admin-item");
   if (adminItem) adminItem.style.display = isAdmin ? "flex" : "none";
   if (!isAdmin && currentTab === "admin") navigateToView("home");
 
-  document.getElementById("profile-dropdown-list").innerHTML = households.map((h) => `
-    <button type="button" class="dropdown-item ${h.id === my.id ? "active" : ""}" onclick="selectHouseholdProfile('${escapeHtml(h.name)}')">
-      <span class="dropdown-item-left">
-        <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
-        <span>${escapeHtml(formatFamilyTitle(h.name))}</span>
-      </span>
-      <span class="muted-text" style="font-size:11px;">${escapeHtml(h.shortName)}</span>
-    </button>
-  `).join("");
+  const itemsHtml = getAllSelectableProfiles().map((p) => {
+    const active = p.profileId === profile.profileId;
+    const roleHint = p.isChild ? `<span class="profile-role-meta">${escapeHtml(p.role)}</span>` : "";
+    return `
+      <button type="button" class="dropdown-item ${active ? "active" : ""} ${p.isChild ? "profile-child-item" : ""}" onclick="selectProfile('${escapeHtml(p.profileId)}')">
+        <span class="dropdown-item-left">
+          ${renderSolidBadgeHtml(p.badge, p.color, false)}
+          <span>${escapeHtml(p.displayName)}</span>
+        </span>
+        ${roleHint}
+      </button>
+    `;
+  }).join("");
+
+  document.getElementById("profile-dropdown-list").innerHTML = itemsHtml;
 }
-function selectHouseholdProfile(name) {
-  selectedHouseholdName = name;
-  localStorage.setItem(STORAGE_KEY_HOUSEHOLD, name);
+function selectProfile(profileId) {
+  const profiles = getAllSelectableProfiles();
+  const match = profiles.find((p) => p.profileId === profileId);
+  if (!match) return;
+  selectedProfileId = match.profileId;
+  selectedHouseholdName = match.household.name;
+  localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+  localStorage.setItem(STORAGE_KEY_HOUSEHOLD, selectedHouseholdName);
   openIngredientDishKey = null;
+  openGearSubItemKey = null;
   closeAllDropdowns();
   renderActiveEvent();
+}
+function selectHouseholdProfile(name) {
+  const h = households.find((x) => x.name === name);
+  if (h) selectProfile(h.id);
 }
 
 // ===== HOME HUB =====
@@ -674,16 +880,18 @@ function renderHomeImportantHighlights(ev, attending) {
 }
 function renderActiveEvent() {
   const ev = getActiveEvent();
+  ensureHouseholdFields();
   ensureEventLogisticsFields(ev);
-  const my = getCurrentHousehold();
+  const profile = getActiveProfile();
+  const my = profile.household;
   const stats = getAttendanceStats(ev, null);
   const totalFamily = households.reduce((s, h) => s + h.members.length, 0);
   const themeObj = ALL_THEMES[ev.theme] || ALL_THEMES.thanksgiving;
 
   document.documentElement.setAttribute("data-theme", ev.theme);
   document.getElementById("nav-family-count").textContent = totalFamily;
-  document.getElementById("welcome-family-heading").textContent = `Welcome, ${formatFamilyTitle(my.name)}`;
-  document.getElementById("role-badge").textContent = my.role;
+  document.getElementById("welcome-family-heading").textContent = `Welcome, ${profile.welcomeName}`;
+  document.getElementById("role-badge").textContent = profile.role;
 
   document.getElementById("hero-watermark").innerHTML = THEME_WATERMARKS[ev.theme] || THEME_WATERMARKS.thanksgiving;
   document.getElementById("event-theme-badge").textContent = themeObj.label;
@@ -794,9 +1002,9 @@ function exportGatheringIcs() {
 }
 
 function renderHouseholdCommitments() {
-  const ev = getActiveEvent(), h = getCurrentHousehold();
+  const ev = getActiveEvent(), profile = getActiveProfile(), h = profile.household;
   if (!h) return;
-  const short = h.shortName, rows = [];
+  const rows = [];
   let mC = 0, pC = 0, gC = 0;
 
   const p = ev.travelPlans?.[h.id];
@@ -810,7 +1018,7 @@ function renderHouseholdCommitments() {
   }
 
   (ev.mealDays || []).forEach((d) => ["breakfast", "lunch", "dinner"].forEach((k, slotIdx) => {
-    if (d[k]?.mode === "single" && d[k].chef === short) {
+    if (d[k]?.mode === "single" && isClaimedByActiveProfile(d[k].chef, profile)) {
       mC++;
       rows.push({
         html: `<span class="tag-label">${k}</span><strong>${escapeHtml(d[k].dish || "Assigned")}</strong> <span class="muted-text">· ${formatShortDay(d.date)}</span>`,
@@ -820,7 +1028,7 @@ function renderHouseholdCommitments() {
   }));
 
   (ev.communalLists || []).forEach((l, lIdx) => l.items.forEach((i, iIdx) => {
-    if (i.claimedBy === short) {
+    if (isClaimedByActiveProfile(i.claimedBy, profile)) {
       pC++;
       rows.push({
         html: `<span class="tag-label">Potluck</span><strong>${escapeHtml(i.name)}</strong>`,
@@ -830,7 +1038,7 @@ function renderHouseholdCommitments() {
   }));
 
   (ev.packingCategories || []).forEach((c, cIdx) => (c.items || []).forEach((g, gIdx) => {
-    if (g.claimedBy === short) {
+    if (isClaimedByActiveProfile(g.claimedBy, profile)) {
       gC++;
       rows.push({
         html: `<span class="tag-label">Gear</span><strong>${escapeHtml(g.name)}</strong> ${g.packed ? `<span class="packed-pill">Packed</span>` : ""}`,
@@ -874,7 +1082,7 @@ function openWhosComingModal(e, dateOverride = null) {
     return `
       <div class="potluck-item-row">
         <div style="display:flex;align-items:center;gap:9px;">
-          <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
+          ${renderHouseholdBadgeHtml(h)}
           <div>
             <div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div>
             <div class="member-sub">${h.members.length} ppl (${a}A · ${k}K${t ? ` · ${t}T` : ""})${stay ? ` · ${stay}` : ""}</div>
@@ -939,7 +1147,7 @@ function renderMealsDayStrip(ev) {
 function setMealDayFilter(v) { selectedMealDay = v; renderMealsTab(); }
 
 function renderDailyMealCards(ev) {
-  const h = getCurrentHousehold(), myShort = h.shortName, isAdmin = h.role === "Admin";
+  const profile = getActiveProfile(), isAdmin = profile.role === "Admin";
   const labels = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
   document.getElementById("meals-daily-list").innerHTML = (ev.mealDays || []).map((day, dayIdx) => {
     if (selectedMealDay !== "all" && day.date !== selectedMealDay) return "";
@@ -948,12 +1156,12 @@ function renderDailyMealCards(ev) {
       const slot = day[k], key = `${dayIdx}-${k}`, editing = openMealEditorKey === key;
       if (slot.mode === "none") return `<div class="meal-slot-row"><div class="meal-slot-top"><div><div class="meal-type-label">${labels[k]}</div><div class="muted-text">${escapeHtml(slot.dish || "On your own")}</div></div><span class="chef-pill">Free</span></div></div>`;
       if (slot.mode === "communal") return `<div class="meal-slot-row"><div class="meal-slot-top"><div><div class="meal-type-label">${labels[k]}</div><div class="meal-dish-title">${escapeHtml(slot.dish || "Potluck")}</div></div><button type="button" class="btn-small" onclick="document.getElementById('potluck-lists-anchor')?.scrollIntoView({behavior:'smooth'})">Potluck</button></div>${slot.note ? `<div class="portion-note-box">${escapeHtml(slot.note)}</div>` : ""}</div>`;
-      const isMine = slot.chef === myShort, isOpen = !slot.chef;
+      const isMine = isClaimedByActiveProfile(slot.chef, profile), isOpen = !slot.chef;
       return `
         <div class="meal-slot-row ${isMine ? "mine" : ""}">
           <div class="meal-slot-top">
             <div><div class="meal-type-label">${labels[k]}</div><div class="meal-dish-title">${escapeHtml(slot.dish || (isOpen ? "Open Slot" : "Dish TBD"))}${renderDietBadgesHtml(slot.dietary)}</div></div>
-            ${renderChefPillHtml(slot.chef, isMine)}
+            ${renderIdBadgePill(slot.chef, isMine)}
           </div>
           ${slot.note ? `<div class="portion-note-box">${escapeHtml(slot.note)}</div>` : ""}
           <div class="meal-actions-row">
@@ -969,11 +1177,12 @@ function renderDailyMealCards(ev) {
   }).join("");
 }
 function renderMealSlotEditorHtml(dayIdx, slotKey, slot, isAdmin) {
-  const opts = [`<option value="">-- Open Slot --</option>`, ...households.map((h) => `<option value="${escapeHtml(h.shortName)}" ${slot.chef === h.shortName ? "selected" : ""}>${escapeHtml(h.name)}</option>`)].join("");
+  const slotOwner = resolveOwnerInfo(slot.chef);
+  const opts = [`<option value="">-- Open Slot --</option>`, ...getAllSelectableProfiles().map((p) => `<option value="${escapeHtml(p.ownerKey)}" ${slotOwner && slotOwner.profileId === p.profileId ? "selected" : ""}>${escapeHtml(p.badge)} · ${escapeHtml(p.displayName)}</option>`)].join("");
   const diets = DIETARY_OPTIONS.map((t) => `<button type="button" class="diet-tag ${(slot.dietary || []).includes(t) ? "active" : ""}" onclick="toggleSingleMealDiet(${dayIdx},'${slotKey}','${t}')">${t}</button>`).join("");
   return `<div class="meal-editor-box"><input type="text" id="edit-dish-${dayIdx}-${slotKey}" value="${escapeHtml(slot.dish || "")}" placeholder="Dish name..." />${isAdmin ? `<select id="edit-chef-${dayIdx}-${slotKey}">${opts}</select>` : ""}<div class="dietary-row">${diets}</div><textarea id="edit-note-${dayIdx}-${slotKey}" rows="2" placeholder="Portion note...">${escapeHtml(slot.note || "")}</textarea><button type="button" class="btn-small primary" onclick="saveSingleMealEdits(${dayIdx},'${slotKey}')">Save</button></div>`;
 }
-function claimSingleMeal(i, k) { getActiveEvent().mealDays[i][k].chef = getCurrentHousehold().shortName; openMealEditorKey = `${i}-${k}`; saveEventsData(); renderActiveEvent(); }
+function claimSingleMeal(i, k) { getActiveEvent().mealDays[i][k].chef = getActiveProfile().ownerKey; openMealEditorKey = `${i}-${k}`; saveEventsData(); renderActiveEvent(); }
 function releaseSingleMeal(i, k) { getActiveEvent().mealDays[i][k].chef = ""; if (openMealEditorKey === `${i}-${k}`) openMealEditorKey = null; saveEventsData(); renderActiveEvent(); }
 function toggleMealEditor(k) { openMealEditorKey = openMealEditorKey === k ? null : k; renderMealsTab(); }
 function toggleSingleMealDiet(i, k, t) {
@@ -984,11 +1193,11 @@ function toggleSingleMealDiet(i, k, t) {
   saveEventsData(); renderMealsTab();
 }
 function saveSingleMealEdits(i, k) {
-  const s = getActiveEvent().mealDays[i][k], h = getCurrentHousehold();
+  const s = getActiveEvent().mealDays[i][k], profile = getActiveProfile();
   s.dish = document.getElementById(`edit-dish-${i}-${k}`)?.value.trim() || "";
   s.note = document.getElementById(`edit-note-${i}-${k}`)?.value.trim() || "";
   const ch = document.getElementById(`edit-chef-${i}-${k}`);
-  if (ch) s.chef = ch.value; else if (!s.chef) s.chef = h.shortName;
+  if (ch) s.chef = ch.value; else if (!s.chef) s.chef = profile.ownerKey;
   openMealEditorKey = null; saveEventsData(); renderActiveEvent();
 }
 
@@ -997,21 +1206,21 @@ function renderCommunalPotluckLists(ev) {
     { key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "mine", label: "Mine" }
   ].map((f) => `<button type="button" class="day-pill ${potluckFilter === f.key ? "active" : ""}" style="padding:4px 10px;" onclick="potluckFilter='${f.key}';renderMealsTab();">${f.label}</button>`).join("");
 
-  const lists = ev.communalLists || [], myShort = getCurrentHousehold().shortName, isAdmin = getCurrentHousehold().role === "Admin";
+  const lists = ev.communalLists || [], profile = getActiveProfile(), isAdmin = profile.role === "Admin";
   document.getElementById("meals-communal-lists").innerHTML = lists.map((list, lIdx) => {
     const isOpenAcc = Boolean(openPotluckAccordions[list.id]);
     const claimed = list.items.filter((i) => i.claimedBy).length, pct = list.items.length ? Math.round((claimed / list.items.length) * 100) : 0;
     const draftTags = newPotluckItemDietary[list.id] || [];
 
     const rows = list.items.map((item, iIdx) => {
-      const openSlot = !item.claimedBy, mine = item.claimedBy === myShort;
+      const openSlot = !item.claimedBy, mine = isClaimedByActiveProfile(item.claimedBy, profile);
       if (potluckFilter === "open" && !openSlot) return "";
       if (potluckFilter === "mine" && !mine) return "";
       const claimControls = openSlot
         ? `<button type="button" class="btn-small primary" onclick="claimPotluckItem(${lIdx},${iIdx})">Claim</button>`
         : mine
-          ? `${renderChefPillHtml(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releasePotluckItem(${lIdx},${iIdx})">Release</button>`
-          : `${renderChefPillHtml(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releasePotluckItem(${lIdx},${iIdx})">Unclaim</button>` : ""}`;
+          ? `${renderIdBadgePill(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releasePotluckItem(${lIdx},${iIdx})">Release</button>`
+          : `${renderIdBadgePill(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releasePotluckItem(${lIdx},${iIdx})">Unclaim</button>` : ""}`;
 
       return `
         <div class="swipe-wrap">
@@ -1052,7 +1261,7 @@ function renderCommunalPotluckLists(ev) {
   }).join("");
 }
 function togglePotluckAccordion(id) { openPotluckAccordions[id] = !openPotluckAccordions[id]; renderMealsTab(); }
-function claimPotluckItem(l, i) { getActiveEvent().communalLists[l].items[i].claimedBy = getCurrentHousehold().shortName; saveEventsData(); renderActiveEvent(); }
+function claimPotluckItem(l, i) { getActiveEvent().communalLists[l].items[i].claimedBy = getActiveProfile().ownerKey; saveEventsData(); renderActiveEvent(); }
 function releasePotluckItem(l, i) { getActiveEvent().communalLists[l].items[i].claimedBy = ""; saveEventsData(); renderActiveEvent(); }
 function deletePotluckItem(lIdx, iIdx) {
   const list = getActiveEvent().communalLists?.[lIdx];
@@ -1079,7 +1288,7 @@ function toggleDraftPotluckDiet(id, t, lIdx) {
 function addPotluckItem(lIdx, claimNow) {
   const list = getActiveEvent().communalLists?.[lIdx], inp = document.getElementById(`new-item-name-${lIdx}`);
   const name = inp?.value.trim(); if (!list || !name) return;
-  list.items.push({ id: "pi_" + Date.now(), name, claimedBy: claimNow ? getCurrentHousehold().shortName : "", dietary: [...(newPotluckItemDietary[list.id] || [])] });
+  list.items.push({ id: "pi_" + Date.now(), name, claimedBy: claimNow ? getActiveProfile().ownerKey : "", dietary: [...(newPotluckItemDietary[list.id] || [])] });
   newPotluckItemDietary[list.id] = []; saveEventsData(); renderActiveEvent();
   document.getElementById(`new-item-name-${lIdx}`)?.focus();
 }
@@ -1099,7 +1308,7 @@ function renderItineraryTab() {
   attachSwipeHandlers();
 }
 function renderItinerarySchedule(ev) {
-  const days = ev.itineraryDays || [], isAdmin = getCurrentHousehold().role === "Admin";
+  const days = ev.itineraryDays || [], isAdmin = isAdminUser();
   document.getElementById("itin-day-strip").innerHTML = [
     `<button type="button" class="day-pill ${selectedItineraryDay === "all" ? "active" : ""}" onclick="selectedItineraryDay='all';renderItineraryTab();">All (${days.length})</button>`,
     ...days.map((d) => `<button type="button" class="day-pill ${selectedItineraryDay === d.date ? "active" : ""}" onclick="selectedItineraryDay='${d.date}';renderItineraryTab();">${formatShortDay(d.date)}</button>`)
@@ -1221,20 +1430,20 @@ function deleteItineraryActivity(dIdx, aIdx) {
 }
 
 function renderIdeasBoard(ev) {
-  const my = getCurrentHousehold(), myShort = my.shortName, isAdmin = my.role === "Admin";
+  const profile = getActiveProfile(), isAdmin = profile.role === "Admin";
   const ideas = [...(ev.ideasBoard || [])].sort((a, b) => ((b.votes?.length || 0) - (b.downvotes?.length || 0)) - ((a.votes?.length || 0) - (a.downvotes?.length || 0)));
   const dayOpts = (ev.itineraryDays || []).map((d) => `<option value="${d.date}">${formatShortDay(d.date)}</option>`).join("");
 
   document.getElementById("itin-ideas-list").innerHTML = ideas.length ? ideas.map((idea) => {
     const up = idea.votes || [], down = idea.downvotes || [], score = up.length - down.length;
-    const vUp = up.includes(myShort), vDown = down.includes(myShort), sched = openScheduleIdeaId === idea.id;
+    const vUp = up.some((x) => isClaimedByActiveProfile(x, profile)), vDown = down.some((x) => isClaimedByActiveProfile(x, profile)), sched = openScheduleIdeaId === idea.id;
     return `
       <div class="swipe-wrap">
         <div class="swipe-bg">Delete</div>
         <div class="swipe-fg" data-swipe-kind="idea" data-id="${idea.id}">
           <div class="idea-row">
             <div class="idea-top">
-              <div><div class="idea-text">${escapeHtml(cleanTitleText(idea.text))}</div><div class="idea-meta">by ${escapeHtml(idea.addedBy)}</div></div>
+              <div><div class="idea-text">${escapeHtml(cleanTitleText(idea.text))}</div><div class="idea-meta-row"><span>by</span>${renderIdBadgePill(idea.addedBy, isClaimedByActiveProfile(idea.addedBy, profile))}</div></div>
               <div style="display:flex;align-items:center;gap:4px;">
                 <button type="button" class="vote-btn ${vUp ? "voted-up" : ""}" onclick="voteIdea('${idea.id}','up')">${ICONS.up}<span>${up.length}</span></button>
                 <button type="button" class="vote-btn ${vDown ? "voted-down" : ""}" onclick="voteIdea('${idea.id}','down')">${ICONS.down}<span>${down.length}</span></button>
@@ -1251,20 +1460,22 @@ function renderIdeasBoard(ev) {
 }
 function addIdeaToBoard() {
   const inp = document.getElementById("new-idea-input"), text = inp?.value.trim(); if (!text) return;
-  const myShort = getCurrentHousehold().shortName;
-  getActiveEvent().ideasBoard.push({ id: "idea-" + Date.now(), text, addedBy: myShort, votes: [myShort], downvotes: [] });
+  const ownerKey = getActiveProfile().ownerKey;
+  getActiveEvent().ideasBoard.push({ id: "idea-" + Date.now(), text, addedBy: ownerKey, votes: [ownerKey], downvotes: [] });
   inp.value = ""; saveEventsData(); renderItineraryTab(); inp.focus();
 }
 function voteIdea(id, dir) {
   const idea = (getActiveEvent().ideasBoard || []).find((i) => i.id === id); if (!idea) return;
-  const myShort = getCurrentHousehold().shortName;
+  const profile = getActiveProfile(), ownerKey = profile.ownerKey;
   idea.votes = idea.votes || []; idea.downvotes = idea.downvotes || [];
   if (dir === "up") {
-    idea.downvotes = idea.downvotes.filter((x) => x !== myShort);
-    idea.votes = idea.votes.includes(myShort) ? idea.votes.filter((x) => x !== myShort) : [...idea.votes, myShort];
+    const hadUp = idea.votes.some((x) => isClaimedByActiveProfile(x, profile));
+    idea.downvotes = idea.downvotes.filter((x) => !isClaimedByActiveProfile(x, profile));
+    idea.votes = hadUp ? idea.votes.filter((x) => !isClaimedByActiveProfile(x, profile)) : [...idea.votes, ownerKey];
   } else {
-    idea.votes = idea.votes.filter((x) => x !== myShort);
-    idea.downvotes = idea.downvotes.includes(myShort) ? idea.downvotes.filter((x) => x !== myShort) : [...idea.downvotes, myShort];
+    const hadDown = idea.downvotes.some((x) => isClaimedByActiveProfile(x, profile));
+    idea.votes = idea.votes.filter((x) => !isClaimedByActiveProfile(x, profile));
+    idea.downvotes = hadDown ? idea.downvotes.filter((x) => !isClaimedByActiveProfile(x, profile)) : [...idea.downvotes, ownerKey];
   }
   saveEventsData(); renderItineraryTab();
 }
@@ -1272,7 +1483,8 @@ function promoteIdeaToSchedule(id) {
   const ev = getActiveEvent(), idea = ev.ideasBoard.find((i) => i.id === id); if (!idea) return;
   const dateVal = document.getElementById(`sched-idea-date-${id}`).value;
   const day = ev.itineraryDays.find((d) => d.date === dateVal); if (!day) return;
-  day.items.push({ id: "it-" + Date.now(), time: document.getElementById(`sched-idea-time-${id}`).value.trim(), title: cleanTitleText(idea.text), note: `Idea from ${idea.addedBy}` });
+  const byBadge = resolveOwnerInfo(idea.addedBy)?.badge || idea.addedBy;
+  day.items.push({ id: "it-" + Date.now(), time: document.getElementById(`sched-idea-time-${id}`).value.trim(), title: cleanTitleText(idea.text), note: `Idea from ${byBadge}` });
   openScheduleIdeaId = null; itinerarySubview = "schedule"; selectedItineraryDay = dateVal; saveEventsData(); renderItineraryTab();
 }
 function deleteIdea(id) {
@@ -1290,7 +1502,7 @@ function deleteIdea(id) {
 }
 
 function renderArrivalsSection(ev) {
-  const my = getCurrentHousehold(), isAdmin = my.role === "Admin", dates = buildDateList(ev.startDate, ev.endDate);
+  const profile = getActiveProfile(), my = profile.household, isAdmin = profile.role === "Admin", dates = buildDateList(ev.startDate, ev.endDate);
   document.getElementById("itin-arrivals-list").innerHTML = households.map((h) => {
     const p = ev.travelPlans?.[h.id] || { attending: true, arrivalDate: ev.startDate, departureDate: ev.endDate, arrivalNote: "", departureNote: "" };
     const mine = h.id === my.id, editing = openTravelEditorHouseholdId === h.id;
@@ -1298,7 +1510,10 @@ function renderArrivalsSection(ev) {
     return `
       <div class="travel-card ${mine ? "mine" : ""}">
         <div class="meal-slot-top">
-          <div><div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div><div class="member-sub">${p.attending === false ? "Not attending" : `${formatShortDay(p.arrivalDate)} – ${formatShortDay(p.departureDate)}`}</div></div>
+          <div style="display:flex;align-items:center;gap:9px;">
+            ${renderHouseholdBadgeHtml(h)}
+            <div><div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div><div class="member-sub">${p.attending === false ? "Not attending" : `${formatShortDay(p.arrivalDate)} – ${formatShortDay(p.departureDate)}`}</div></div>
+          </div>
           ${(mine || isAdmin) && !editing ? `<button type="button" class="btn-small icon-only" onclick="openTravelEditorHouseholdId='${h.id}';renderItineraryTab();">${ICONS.edit}</button>` : ""}
         </div>
         ${editing ? `
@@ -1329,12 +1544,12 @@ function saveHouseholdTravel(hId) {
 }
 
 function renderRoomsSection(ev) {
-  const isAdmin = getCurrentHousehold().role === "Admin";
+  const isAdmin = isAdminUser();
   document.getElementById("itin-room-overview").textContent = ev.roomNotes || "No overview notes.";
   document.getElementById("itin-room-overview-editor").innerHTML = isAdmin ? `<div class="room-input-row"><input type="text" id="general-room-notes-input" value="${escapeHtml(ev.roomNotes || "")}" /><button type="button" class="btn-small primary" onclick="getActiveEvent().roomNotes=document.getElementById('general-room-notes-input').value.trim();saveEventsData();renderActiveEvent();">Save</button></div>` : "";
   document.getElementById("itin-rooms-list").innerHTML = households.map((h) => `
     <div class="room-row">
-      <div class="meal-slot-top" style="margin-bottom:4px;"><span class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</span><span class="muted-text">${h.members.length}</span></div>
+      <div class="meal-slot-top" style="margin-bottom:4px;"><span style="display:inline-flex;align-items:center;gap:8px;">${renderHouseholdBadgeHtml(h)}<span class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</span></span><span class="muted-text">${h.members.length}</span></div>
       ${isAdmin ? `<div class="room-input-row"><input type="text" id="room-assign-${h.id}" value="${escapeHtml(ev.roomAssignments?.[h.id] || "TBD")}" /><button type="button" class="btn-small" onclick="getActiveEvent().roomAssignments['${h.id}']=document.getElementById('room-assign-${h.id}').value.trim()||'TBD';saveEventsData();renderActiveEvent();">Save</button></div>` : `<div class="muted-text">${escapeHtml(ev.roomAssignments?.[h.id] || "TBD")}</div>`}
     </div>
   `).join("");
@@ -1349,17 +1564,17 @@ function renderListsTab() {
   keys.forEach((k) => document.getElementById(`lists-panel-${k}`)?.classList.toggle("active", k === listsSubview));
   renderSmartGrocerySection(ev); renderPackingAndGearSection(ev); attachSwipeHandlers();
 }
-function collectClaimedFoodItems(ev, short) {
+function collectClaimedFoodItems(ev, profile) {
   const out = [];
   (ev.mealDays || []).forEach((d) => ["breakfast", "lunch", "dinner"].forEach((k) => {
-    if (d[k]?.mode === "single" && d[k].chef === short) out.push({ key: `meal_${d.date}_${k}`, title: d[k].dish || `${k} (TBD)`, subtitle: `${formatShortDay(d.date)} ${k}` });
+    if (d[k]?.mode === "single" && isClaimedByActiveProfile(d[k].chef, profile)) out.push({ key: `meal_${d.date}_${k}`, title: d[k].dish || `${k} (TBD)`, subtitle: `${formatShortDay(d.date)} ${k}` });
   }));
-  (ev.communalLists || []).forEach((l) => (l.items || []).forEach((i) => { if (i.claimedBy === short) out.push({ key: `potluck_${l.id}_${i.id}`, title: i.name, subtitle: cleanTitleText(l.title) }); }));
+  (ev.communalLists || []).forEach((l) => (l.items || []).forEach((i) => { if (isClaimedByActiveProfile(i.claimedBy, profile)) out.push({ key: `potluck_${l.id}_${i.id}`, title: i.name, subtitle: cleanTitleText(l.title) }); }));
   return out;
 }
 function renderSmartGrocerySection(ev) {
-  const h = getCurrentHousehold(), hLists = getHouseholdListState(ev, h.id), claimed = collectClaimedFoodItems(ev, h.shortName);
-  document.getElementById("grocery-claimed-heading").textContent = `${h.badge} · ${h.shortName} Menu Items`;
+  const profile = getActiveProfile(), listKey = profile.listKey, hLists = getHouseholdListState(ev, listKey), claimed = collectClaimedFoodItems(ev, profile);
+  document.getElementById("grocery-claimed-heading").innerHTML = `<span class="inline-heading-with-badge">${renderHouseholdBadgeHtml(profile)}<span>Menu Items</span></span>`;
   let total = 0, done = 0;
 
   document.getElementById("grocery-claimed-list").innerHTML = claimed.length ? claimed.map((dish) => {
@@ -1368,7 +1583,7 @@ function renderSmartGrocerySection(ev) {
     return `
       <div class="check-row" style="flex-direction:column;align-items:stretch;border-top:1px solid var(--border);">
         <div style="display:flex;justify-content:space-between;gap:8px;">
-          <label class="check-label-wrap"><input type="checkbox" ${topChk ? "checked" : ""} onchange="getHouseholdListState(getActiveEvent(),'${h.id}').checkedAutoKeys['${dish.key}']=!${topChk};saveEventsData();renderListsTab();" /><div><div class="check-title ${topChk ? "done" : ""}">${escapeHtml(dish.title)}</div><div class="check-meta">${escapeHtml(dish.subtitle)}</div></div></label>
+          <label class="check-label-wrap"><input type="checkbox" ${topChk ? "checked" : ""} onchange="getHouseholdListState(getActiveEvent(),'${listKey}').checkedAutoKeys['${dish.key}']=!${topChk};saveEventsData();renderListsTab();" /><div><div class="check-title ${topChk ? "done" : ""}">${escapeHtml(dish.title)}</div><div class="check-meta">${escapeHtml(dish.subtitle)}</div></div></label>
           <button type="button" class="btn-small" onclick="openIngredientDishKey=openIngredientDishKey==='${dish.key}'?null:'${dish.key}';renderListsTab();">${adding ? "Done" : "Ingredients"}</button>
         </div>
         ${ings.length ? `<div class="ingredients-nest">${ings.map((ing) => `
@@ -1398,41 +1613,41 @@ function renderSmartGrocerySection(ev) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   document.getElementById("grocery-progress-banner").innerHTML = `<div class="card-head" style="margin-bottom:2px;"><h2>Cart Progress</h2><span class="metric-chip accent">${done}/${total} (${pct}%)</span></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
 }
-function addIng(key) { const inp = document.getElementById(`ing-input-${key}`), text = inp?.value.trim(); if (!text) return; const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); (hLists.dishIngredients[key] = hLists.dishIngredients[key] || []).push({ id: "ing_" + Date.now(), text, checked: false }); saveEventsData(); renderListsTab(); document.getElementById(`ing-input-${key}`)?.focus(); }
-function toggleIng(key, id) { const list = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).dishIngredients[key] || []; const it = list.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
+function addIng(key) { const inp = document.getElementById(`ing-input-${key}`), text = inp?.value.trim(); if (!text) return; const hLists = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey); (hLists.dishIngredients[key] = hLists.dishIngredients[key] || []).push({ id: "ing_" + Date.now(), text, checked: false }); saveEventsData(); renderListsTab(); document.getElementById(`ing-input-${key}`)?.focus(); }
+function toggleIng(key, id) { const list = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey).dishIngredients[key] || []; const it = list.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
 function delIng(key, id) {
-  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const listKey = getActiveProfile().listKey, hLists = getHouseholdListState(getActiveEvent(), listKey);
   const arr = hLists.dishIngredients[key] || [], idx = arr.findIndex((x) => x.id === id);
   if (idx === -1) return;
   const removed = JSON.parse(JSON.stringify(arr[idx]));
   arr.splice(idx, 1); saveEventsData(); renderListsTab();
   showUndoToast(removed.text, () => {
-    const target = getHouseholdListState(getActiveEvent(), hId).dishIngredients[key] || [];
+    const target = getHouseholdListState(getActiveEvent(), listKey).dishIngredients[key] || [];
     target.splice(Math.min(idx, target.length), 0, removed);
     saveEventsData(); renderListsTab();
   });
 }
-function addCustomGroceryItem() { const inp = document.getElementById("new-custom-grocery-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).customGroceries.push({ id: "cg_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-custom-grocery-input")?.focus(); }
-function toggleCustomGroceryItem(id) { const it = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).customGroceries.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
+function addCustomGroceryItem() { const inp = document.getElementById("new-custom-grocery-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getActiveProfile().listKey).customGroceries.push({ id: "cg_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-custom-grocery-input")?.focus(); }
+function toggleCustomGroceryItem(id) { const it = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey).customGroceries.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
 function deleteCustomGroceryItem(id) {
-  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const listKey = getActiveProfile().listKey, hLists = getHouseholdListState(getActiveEvent(), listKey);
   const idx = hLists.customGroceries.findIndex((x) => x.id === id);
   if (idx === -1) return;
   const removed = JSON.parse(JSON.stringify(hLists.customGroceries[idx]));
   hLists.customGroceries.splice(idx, 1); saveEventsData(); renderListsTab();
   showUndoToast(removed.text, () => {
-    const target = getHouseholdListState(getActiveEvent(), hId).customGroceries;
+    const target = getHouseholdListState(getActiveEvent(), listKey).customGroceries;
     target.splice(Math.min(idx, target.length), 0, removed);
     saveEventsData(); renderListsTab();
   });
 }
-function clearCheckedCustomGroceries() { const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); hLists.customGroceries = hLists.customGroceries.filter((x) => !x.checked); saveEventsData(); renderListsTab(); }
+function clearCheckedCustomGroceries() { const hLists = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey); hLists.customGroceries = hLists.customGroceries.filter((x) => !x.checked); saveEventsData(); renderListsTab(); }
 
-function collectClaimedGearItems(ev, short) {
+function collectClaimedGearItems(ev, profile) {
   const out = [];
   (ev.packingCategories || []).forEach((cat, cIdx) => {
     (cat.items || []).forEach((item, iIdx) => {
-      if (item.claimedBy === short) {
+      if (isClaimedByActiveProfile(item.claimedBy, profile)) {
         out.push({
           key: `gear_${cat.id}_${item.id}`,
           cIdx,
@@ -1448,7 +1663,7 @@ function collectClaimedGearItems(ev, short) {
 }
 
 function renderPackingAndGearSection(ev) {
-  const h = getCurrentHousehold(), myShort = h.shortName, isAdmin = h.role === "Admin", hLists = getHouseholdListState(ev, h.id);
+  const profile = getActiveProfile(), isAdmin = profile.role === "Admin", hLists = getHouseholdListState(ev, profile.listKey);
   if (!hLists.gearSubItems) hLists.gearSubItems = {};
 
   document.getElementById("packing-filter-pills").innerHTML = [
@@ -1463,7 +1678,7 @@ function renderPackingAndGearSection(ev) {
     const pct = items.length ? Math.round((claimed / items.length) * 100) : 0;
 
     const rows = items.map((item, iIdx) => {
-      const openSlot = !item.claimedBy, mine = item.claimedBy === myShort;
+      const openSlot = !item.claimedBy, mine = isClaimedByActiveProfile(item.claimedBy, profile);
       if (packingFilter === "open" && !openSlot) return "";
       if (packingFilter === "mine" && !mine) return "";
 
@@ -1471,8 +1686,8 @@ function renderPackingAndGearSection(ev) {
       const claimControls = openSlot
         ? `<button type="button" class="btn-small primary" onclick="claimGearItem(${cIdx},${iIdx})">Claim</button>`
         : mine
-          ? `${renderChefPillHtml(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releaseGearItem(${cIdx},${iIdx})">Release</button>`
-          : `${renderChefPillHtml(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releaseGearItem(${cIdx},${iIdx})">Unclaim</button>` : ""}`;
+          ? `${renderIdBadgePill(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releaseGearItem(${cIdx},${iIdx})">Release</button>`
+          : `${renderIdBadgePill(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releaseGearItem(${cIdx},${iIdx})">Unclaim</button>` : ""}`;
 
       return `
         <div class="swipe-wrap">
@@ -1512,8 +1727,8 @@ function renderPackingAndGearSection(ev) {
   }).join("");
 
   // 2. Auto-Pulled Claimed Gear Checklist (matches Menu Items in Groceries)
-  const claimedGear = collectClaimedGearItems(ev, myShort);
-  document.getElementById("packing-claimed-heading").textContent = `${h.badge} · ${h.shortName} Claimed Gear`;
+  const claimedGear = collectClaimedGearItems(ev, profile);
+  document.getElementById("packing-claimed-heading").innerHTML = `<span class="inline-heading-with-badge">${renderHouseholdBadgeHtml(profile)}<span>Claimed Gear</span></span>`;
   let total = 0, done = 0;
 
   document.getElementById("packing-claimed-list").innerHTML = claimedGear.length ? claimedGear.map((g) => {
@@ -1552,7 +1767,7 @@ function renderPackingAndGearSection(ev) {
   }).join("") : `<p class="muted-text">No shared gear claimed yet.</p>`;
 
   // 3. Personal Packing + Overall Packing Progress Banner (matches Extra Groceries + Cart Progress)
-  document.getElementById("personal-packing-heading").textContent = `${h.badge} · ${h.shortName} Personal Packing`;
+  document.getElementById("personal-packing-heading").innerHTML = `<span class="inline-heading-with-badge">${renderHouseholdBadgeHtml(profile)}<span>Personal Packing</span></span>`;
   const personal = hLists.personalPacking || [];
   total += personal.length;
   done += personal.filter((p) => p.checked).length;
@@ -1568,10 +1783,10 @@ function renderPackingAndGearSection(ev) {
 }
 
 function toggleGearAccordion(id) { openGearAccordions[id] = !openGearAccordions[id]; renderListsTab(); }
-function claimGearItem(c, i) { getActiveEvent().packingCategories[c].items[i].claimedBy = getCurrentHousehold().shortName; saveEventsData(); renderActiveEvent(); }
+function claimGearItem(c, i) { getActiveEvent().packingCategories[c].items[i].claimedBy = getActiveProfile().ownerKey; saveEventsData(); renderActiveEvent(); }
 function releaseGearItem(c, i) { const it = getActiveEvent().packingCategories[c].items[i]; it.claimedBy = ""; it.packed = false; saveEventsData(); renderActiveEvent(); }
-function toggleGearPacked(c, i) { const it = getActiveEvent().packingCategories[c].items[i]; if (!it.claimedBy) it.claimedBy = getCurrentHousehold().shortName; it.packed = !it.packed; saveEventsData(); renderActiveEvent(); }
-function addGearItem(cIdx, claimNow) { const cat = getActiveEvent().packingCategories?.[cIdx], inp = document.getElementById(`new-gear-input-${cIdx}`); const name = inp?.value.trim(); if (!cat || !name) return; cat.items.push({ id: "gear_" + Date.now(), name, claimedBy: claimNow ? getCurrentHousehold().shortName : "", packed: false }); saveEventsData(); renderActiveEvent(); document.getElementById(`new-gear-input-${cIdx}`)?.focus(); }
+function toggleGearPacked(c, i) { const it = getActiveEvent().packingCategories[c].items[i]; if (!it.claimedBy) it.claimedBy = getActiveProfile().ownerKey; it.packed = !it.packed; saveEventsData(); renderActiveEvent(); }
+function addGearItem(cIdx, claimNow) { const cat = getActiveEvent().packingCategories?.[cIdx], inp = document.getElementById(`new-gear-input-${cIdx}`); const name = inp?.value.trim(); if (!cat || !name) return; cat.items.push({ id: "gear_" + Date.now(), name, claimedBy: claimNow ? getActiveProfile().ownerKey : "", packed: false }); saveEventsData(); renderActiveEvent(); document.getElementById(`new-gear-input-${cIdx}`)?.focus(); }
 function deleteGearItem(cIdx, iIdx) {
   const cat = getActiveEvent().packingCategories?.[cIdx];
   if (!cat || !cat.items[iIdx]) return;
@@ -1588,24 +1803,24 @@ function deleteGearItem(cIdx, iIdx) {
 function addGearSubItem(key) {
   const inp = document.getElementById(`gearsub-input-${key}`), text = inp?.value.trim();
   if (!text) return;
-  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  const hLists = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey);
   if (!hLists.gearSubItems) hLists.gearSubItems = {};
   (hLists.gearSubItems[key] = hLists.gearSubItems[key] || []).push({ id: "gsub_" + Date.now(), text, checked: false });
   saveEventsData(); renderListsTab(); document.getElementById(`gearsub-input-${key}`)?.focus();
 }
 function toggleGearSubItem(key, id) {
-  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  const hLists = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey);
   const it = (hLists.gearSubItems?.[key] || []).find((x) => x.id === id);
   if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); }
 }
 function delGearSubItem(key, id) {
-  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const listKey = getActiveProfile().listKey, hLists = getHouseholdListState(getActiveEvent(), listKey);
   const arr = hLists.gearSubItems?.[key] || [], idx = arr.findIndex((x) => x.id === id);
   if (idx === -1) return;
   const removed = JSON.parse(JSON.stringify(arr[idx]));
   arr.splice(idx, 1); saveEventsData(); renderListsTab();
   showUndoToast(removed.text, () => {
-    const targetLists = getHouseholdListState(getActiveEvent(), hId);
+    const targetLists = getHouseholdListState(getActiveEvent(), listKey);
     if (!targetLists.gearSubItems) targetLists.gearSubItems = {};
     const target = targetLists.gearSubItems[key] = targetLists.gearSubItems[key] || [];
     target.splice(Math.min(idx, target.length), 0, removed);
@@ -1613,29 +1828,171 @@ function delGearSubItem(key, id) {
   });
 }
 
-function addPersonalPackItem() { const inp = document.getElementById("new-personal-pack-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).personalPacking.push({ id: "pp_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-personal-pack-input")?.focus(); }
-function togglePersonalPackItem(id) { const it = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).personalPacking.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
+function addPersonalPackItem() { const inp = document.getElementById("new-personal-pack-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getActiveProfile().listKey).personalPacking.push({ id: "pp_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-personal-pack-input")?.focus(); }
+function togglePersonalPackItem(id) { const it = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey).personalPacking.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
 function deletePersonalPackItem(id) {
-  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const listKey = getActiveProfile().listKey, hLists = getHouseholdListState(getActiveEvent(), listKey);
   const idx = hLists.personalPacking.findIndex((x) => x.id === id);
   if (idx === -1) return;
   const removed = JSON.parse(JSON.stringify(hLists.personalPacking[idx]));
   hLists.personalPacking.splice(idx, 1); saveEventsData(); renderListsTab();
   showUndoToast(removed.text, () => {
-    const target = getHouseholdListState(getActiveEvent(), hId).personalPacking;
+    const target = getHouseholdListState(getActiveEvent(), listKey).personalPacking;
     target.splice(Math.min(idx, target.length), 0, removed);
     saveEventsData(); renderListsTab();
   });
 }
 function clearCheckedPersonalPacking() {
-  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  const hLists = getHouseholdListState(getActiveEvent(), getActiveProfile().listKey);
   hLists.personalPacking = (hLists.personalPacking || []).filter((x) => !x.checked);
   saveEventsData(); renderListsTab();
 }
 
 // ===== FAMILY DIRECTORY =====
+function getNextDefaultFamilyColor() {
+  const used = new Set(households.map((h) => h.badgeColor));
+  return BADGE_COLOR_PALETTE.find((c) => !used.has(c)) || BADGE_COLOR_PALETTE[households.length % BADGE_COLOR_PALETTE.length];
+}
+function toggleAddFamilyForm() {
+  isAddFamilyFormOpen = !isAddFamilyFormOpen;
+  if (isAddFamilyFormOpen) newFamilyColor = getNextDefaultFamilyColor();
+  renderFamilyDirectory(document.getElementById("family-search")?.value || "");
+}
+function selectNewFamilyColor(color) {
+  const nameVal = document.getElementById("new-fam-name")?.value || "";
+  const badgeVal = document.getElementById("new-fam-badge")?.value || "";
+  const p1Name = document.getElementById("new-fam-p1-name")?.value || "";
+  const p1Bday = document.getElementById("new-fam-p1-bday")?.value || "";
+  const p2Name = document.getElementById("new-fam-p2-name")?.value || "";
+  const p2Bday = document.getElementById("new-fam-p2-bday")?.value || "";
+  newFamilyColor = color;
+  renderFamilyDirectory(document.getElementById("family-search")?.value || "");
+  if (document.getElementById("new-fam-name")) document.getElementById("new-fam-name").value = nameVal;
+  if (document.getElementById("new-fam-badge")) document.getElementById("new-fam-badge").value = badgeVal;
+  if (document.getElementById("new-fam-p1-name")) document.getElementById("new-fam-p1-name").value = p1Name;
+  if (document.getElementById("new-fam-p1-bday")) document.getElementById("new-fam-p1-bday").value = p1Bday;
+  if (document.getElementById("new-fam-p2-name")) document.getElementById("new-fam-p2-name").value = p2Name;
+  if (document.getElementById("new-fam-p2-bday")) document.getElementById("new-fam-p2-bday").value = p2Bday;
+}
+function createNewFamily() {
+  const rawName = document.getElementById("new-fam-name")?.value.trim();
+  if (!rawName) { alert("Enter a family name."); return; }
+  const cleanName = formatFamilyTitle(rawName);
+  const rawBadge = document.getElementById("new-fam-badge")?.value.trim().toUpperCase().slice(0, 4);
+  const badge = rawBadge || rawName.replace(/[^a-zA-Z]/g, "").slice(0, 4).toUpperCase() || "FAM";
+  const members = [];
+  const p1Name = document.getElementById("new-fam-p1-name")?.value.trim();
+  const p1Bday = document.getElementById("new-fam-p1-bday")?.value || "";
+  if (p1Name) members.push({ id: "m" + Date.now(), name: p1Name, birthdate: p1Bday || "1995-01-01", shirt: "L", dietary: [], isParent: true });
+  const p2Name = document.getElementById("new-fam-p2-name")?.value.trim();
+  const p2Bday = document.getElementById("new-fam-p2-bday")?.value || "";
+  if (p2Name) members.push({ id: "m" + (Date.now() + 1), name: p2Name, birthdate: p2Bday || "1995-01-01", shirt: "M", dietary: [], isParent: true });
+  const id = "fam-" + rawName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36).slice(-4);
+  const newHh = {
+    id,
+    name: cleanName,
+    shortName: id,
+    role: "Member",
+    badge,
+    badgeColor: newFamilyColor || getNextDefaultFamilyColor(),
+    members
+  };
+  households.push(newHh);
+  events.forEach((ev) => ensureEventLogisticsFields(ev));
+  isAddFamilyFormOpen = false;
+  saveFamilyData();
+  saveEventsData();
+  renderActiveEvent();
+}
+function toggleEditFamily(hId) {
+  openEditFamilyId = openEditFamilyId === hId ? null : hId;
+  renderFamilyDirectory(document.getElementById("family-search")?.value || "");
+}
+function saveEditedFamily(hId) {
+  const h = households.find((x) => x.id === hId);
+  if (!h) return;
+  const newName = document.getElementById(`edit-fam-name-${hId}`)?.value.trim();
+  const newBadge = document.getElementById(`edit-fam-badge-${hId}`)?.value.trim().toUpperCase().slice(0, 4);
+  if (!newName) { alert("Family name cannot be empty."); return; }
+  const prevName = h.name;
+  h.name = newName;
+  if (newBadge) h.badge = newBadge;
+  if (selectedHouseholdName === prevName) {
+    selectedHouseholdName = h.name;
+    localStorage.setItem(STORAGE_KEY_HOUSEHOLD, selectedHouseholdName);
+  }
+  openEditFamilyId = null;
+  saveFamilyData();
+  renderActiveEvent();
+}
+function deleteFamilyHousehold(hId) {
+  if (households.length <= 1) return;
+  const h = households.find((x) => x.id === hId);
+  if (!h) return;
+  if (!confirm(`Remove "${formatFamilyTitle(h.name)}" and its members from the directory?`)) return;
+  households = households.filter((x) => x.id !== hId);
+  if (selectedProfileId === hId || selectedProfileId.startsWith(`${hId}::`)) {
+    selectedProfileId = households[0].id;
+    selectedHouseholdName = households[0].name;
+    localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+    localStorage.setItem(STORAGE_KEY_HOUSEHOLD, selectedHouseholdName);
+  }
+  openEditFamilyId = null;
+  saveFamilyData();
+  renderActiveEvent();
+}
+function toggleEditMember(hId, mId) {
+  const key = `${hId}::${mId}`;
+  openEditMemberKey = openEditMemberKey === key ? null : key;
+  renderFamilyDirectory(document.getElementById("family-search")?.value || "");
+}
+function saveEditedMember(hId, mId) {
+  const h = households.find((x) => x.id === hId);
+  const m = h?.members.find((x) => x.id === mId);
+  if (!h || !m) return;
+  const name = document.getElementById(`edit-mem-name-${mId}`)?.value.trim();
+  const bday = document.getElementById(`edit-mem-bday-${mId}`)?.value;
+  const typeVal = document.getElementById(`edit-mem-type-${mId}`)?.value;
+  if (!name || !bday) { alert("Name and birthdate are required."); return; }
+  m.name = name;
+  m.birthdate = bday;
+  m.isParent = typeVal === "parent";
+  if (m.isParent) {
+    delete m.role;
+    delete m.badge;
+    delete m.autoPromoted18;
+  } else {
+    ensureHouseholdFields();
+  }
+  openEditMemberKey = null;
+  saveFamilyData();
+  renderActiveEvent();
+}
+function deleteFamilyMember(hId, mId) {
+  const h = households.find((x) => x.id === hId);
+  const m = h?.members.find((x) => x.id === mId);
+  if (!h || !m) return;
+  if (!confirm(`Remove ${m.name} from ${formatFamilyTitle(h.name)}?`)) return;
+  h.members = h.members.filter((x) => x.id !== mId);
+  if (selectedProfileId === `${hId}::${mId}`) {
+    selectedProfileId = h.id;
+    localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+  }
+  openEditMemberKey = null;
+  saveFamilyData();
+  renderActiveEvent();
+}
+
 function renderFamilyDirectory(q = "") {
-  const all = households.flatMap((h) => h.members.map((m) => ({ ...m, householdName: h.shortName, age: calculateAge(m.birthdate) })));
+  ensureHouseholdFields();
+  const isAdmin = isAdminUser();
+  const all = households.flatMap((h) => h.members.map((m) => ({
+    ...m,
+    household: h,
+    badge: isMemberIndependent(m) ? (m.badge || inferChildBadge(m, h)) : h.badge,
+    badgeColor: h.badgeColor,
+    age: calculateAge(m.birthdate)
+  })));
   const total = all.length || 1, adults = all.filter((m) => m.age >= 18).length, kids = all.filter((m) => m.age >= 3 && m.age < 18).length, toddlers = all.filter((m) => m.age < 3).length;
   document.getElementById("family-visual-stats").innerHTML = `
     <div class="card-head" style="margin-bottom:4px;"><h2>Wells Family (${all.length})</h2><button type="button" class="tip-btn" data-tip-key="diet" data-tip="<strong>Dietary:</strong> GF Gluten-Free · DF Dairy-Free · NF Nut-Free · V Vegetarian">?</button></div>
@@ -1643,20 +2000,167 @@ function renderFamilyDirectory(q = "") {
     <div class="chip-row"><span class="metric-chip accent">${adults} Adults</span><span class="metric-chip">${kids} Kids (3–17)</span><span class="metric-chip">${toddlers} Under 3</span></div>
   `;
   const up = all.map((m) => ({ ...m, bday: getNextBirthdayInfo(m.birthdate) })).sort((a, b) => a.bday.daysUntil - b.bday.daysUntil).slice(0, 5);
-  document.getElementById("upcoming-birthdays-list").innerHTML = up.map((m) => `<div class="birthday-row"><span><strong>${escapeHtml(m.name)}</strong> <span class="muted-text">· ${escapeHtml(m.householdName)}</span></span><span class="metric-chip accent">Turns ${m.bday.turningAge} · ${m.bday.shortDate}</span></div>`).join("");
+  document.getElementById("upcoming-birthdays-list").innerHTML = up.map((m) => `<div class="birthday-row"><span style="display:inline-flex;align-items:center;gap:7px;"><strong>${escapeHtml(m.name)}</strong>${renderSolidBadgeHtml(m.badge, m.badgeColor, false)}</span><span class="metric-chip accent">Turns ${m.bday.turningAge} · ${m.bday.shortDate}</span></div>`).join("");
   const counts = {}; SHIRT_SIZES.forEach((s) => (counts[s] = 0)); all.forEach((m) => { if (counts[m.shirt] !== undefined) counts[m.shirt]++; });
   document.getElementById("shirt-totals-grid").innerHTML = SHIRT_SIZES.map((s) => `<div class="shirt-chip ${counts[s] === 0 ? "zero" : ""}"><div class="shirt-size-label">${s}</div><div class="shirt-size-count">${counts[s]}</div></div>`).join("");
 
+  const adminActionsEl = document.getElementById("family-admin-actions");
+  if (adminActionsEl) {
+    if (!isAdmin) {
+      adminActionsEl.innerHTML = "";
+    } else if (!isAddFamilyFormOpen) {
+      adminActionsEl.innerHTML = `<button type="button" class="add-family-trigger" onclick="toggleAddFamilyForm()">+ Add New Family</button>`;
+    } else {
+      const colorDots = BADGE_COLOR_PALETTE.map((c) => `
+        <button type="button" class="color-dot-btn ${newFamilyColor === c ? "selected" : ""}" style="background:${c};" onclick="selectNewFamilyColor('${c}')" aria-label="Color ${c}"></button>
+      `).join("");
+      adminActionsEl.innerHTML = `
+        <div class="add-family-card">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h2>Add New Family</h2>
+            <button type="button" class="btn-small" onclick="toggleAddFamilyForm()">Cancel</button>
+          </div>
+          <div class="add-member-form open" style="margin-top:0;">
+            <div class="inline-add-row">
+              <input type="text" id="new-fam-name" placeholder="Family Name (e.g., Smith)" />
+              <input type="text" id="new-fam-badge" maxlength="4" placeholder="ID (4)" style="max-width:86px;text-transform:uppercase;text-align:center;font-weight:800;" />
+            </div>
+            <div class="color-dots-row" style="margin:2px 0;">${colorDots}</div>
+            <div class="admin-perm-section-label">Starting Parents (optional)</div>
+            <div class="date-row">
+              <input type="text" id="new-fam-p1-name" placeholder="Parent 1 Name" />
+              <input type="date" id="new-fam-p1-bday" />
+            </div>
+            <div class="date-row">
+              <input type="text" id="new-fam-p2-name" placeholder="Parent 2 Name" />
+              <input type="date" id="new-fam-p2-bday" />
+            </div>
+            <button type="button" class="btn-primary" onclick="createNewFamily()">Save Family</button>
+          </div>
+        </div>
+      `;
+    }
+  }
+
   const ql = q.trim().toLowerCase();
   document.getElementById("households-directory").innerHTML = households.map((h) => {
-    const members = h.members.filter((m) => !ql || h.name.toLowerCase().includes(ql) || m.name.toLowerCase().includes(ql) || m.shirt.toLowerCase() === ql);
-    if (ql && !members.length) return "";
-    return `<div class="card"><div class="card-head"><h2>${escapeHtml(formatFamilyTitle(h.name))}</h2><span class="metric-chip">${h.members.length}</span></div>${members.map((m) => `<div class="member-row"><div class="member-main"><div><div class="member-name">${escapeHtml(m.name)}</div><div class="member-sub">${calculateAge(m.birthdate)} yrs · ${formatBirthdate(m.birthdate)}</div></div><select class="shirt-select" onchange="changeMemberShirt('${h.id}','${m.id}',this.value)">${SHIRT_SIZES.map((s) => `<option value="${s}" ${m.shirt === s ? "selected" : ""}>${s}</option>`).join("")}</select></div><div class="dietary-row" style="margin-top:6px;">${DIETARY_OPTIONS.map((t) => `<button type="button" class="diet-tag ${(m.dietary || []).includes(t) ? "active" : ""}" onclick="toggleDietary('${h.id}','${m.id}','${t}')">${t}</button>`).join("")}</div></div>`).join("")}<button type="button" class="add-member-toggle" onclick="document.getElementById('add-form-${h.id}').classList.toggle('open')">Add Member</button><div class="add-member-form" id="add-form-${h.id}"><input type="text" id="new-name-${h.id}" placeholder="Full Name" /><input type="date" id="new-bday-${h.id}" /><select id="new-shirt-${h.id}">${SHIRT_SIZES.map((s) => `<option value="${s}">Shirt: ${s}</option>`).join("")}</select><button type="button" class="btn-primary" onclick="addFamilyMember('${h.id}')">Save Member</button></div></div>`;
+    const famTitle = formatFamilyTitle(h.name);
+    const famMatch = !ql || famTitle.toLowerCase().includes(ql) || h.badge.toLowerCase().includes(ql);
+    const members = h.members.filter((m) => {
+      if (famMatch) return true;
+      const roleStr = m.isParent ? `parent ${h.role}` : (m.role || "dependant");
+      return m.name.toLowerCase().includes(ql) || m.shirt.toLowerCase() === ql || roleStr.toLowerCase().includes(ql) || (m.badge || "").toLowerCase().includes(ql);
+    });
+    if (ql && !members.length && !famMatch) return "";
+
+    const editingFam = openEditFamilyId === h.id;
+    const editFamHtml = editingFam ? `
+      <div class="edit-family-box">
+        <div class="admin-perm-section-label" style="margin:0;">Edit Family</div>
+        <div class="inline-add-row">
+          <input type="text" id="edit-fam-name-${h.id}" value="${escapeHtml(famTitle)}" placeholder="Family name..." />
+          <input type="text" id="edit-fam-badge-${h.id}" maxlength="4" value="${escapeHtml(h.badge)}" style="max-width:86px;text-transform:uppercase;text-align:center;font-weight:800;" />
+        </div>
+        <div class="meal-actions-row" style="margin-top:2px;">
+          <button type="button" class="btn-small primary" onclick="saveEditedFamily('${h.id}')">Save</button>
+          <button type="button" class="btn-small" onclick="toggleEditFamily('${h.id}')">Cancel</button>
+          ${households.length > 1 ? `<button type="button" class="btn-small danger" style="margin-left:auto;" onclick="deleteFamilyHousehold('${h.id}')">Delete Family</button>` : ""}
+        </div>
+      </div>
+    ` : "";
+
+    const membersHtml = members.map((m) => {
+      const age = calculateAge(m.birthdate);
+      const isIndep = isMemberIndependent(m);
+      const roleLabel = m.isParent ? `Parent · ${h.role}` : m.role;
+      const roleClass = m.isParent ? `role-${h.role.toLowerCase()}` : `role-${String(m.role || "dependant").toLowerCase()}`;
+      const editKey = `${h.id}::${m.id}`;
+      const isEditingMem = openEditMemberKey === editKey;
+      return `
+        <div class="member-row">
+          <div class="member-main">
+            <div>
+              <div class="member-name-row">
+                <span class="member-name">${escapeHtml(m.name)}</span>
+                <span class="role-mini-chip ${roleClass}">${escapeHtml(roleLabel)}</span>
+                ${isIndep ? renderSolidBadgeHtml(m.badge || inferChildBadge(m, h), h.badgeColor, false) : ""}
+              </div>
+              <div class="member-sub">${age} yrs · ${formatBirthdate(m.birthdate)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <select class="shirt-select" onchange="changeMemberShirt('${h.id}','${m.id}',this.value)">${SHIRT_SIZES.map((s) => `<option value="${s}" ${m.shirt === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+              ${isAdmin ? `<button type="button" class="btn-small icon-only" title="Edit member" onclick="toggleEditMember('${h.id}','${m.id}')">${ICONS.edit}</button>` : ""}
+            </div>
+          </div>
+          <div class="dietary-row" style="margin-top:6px;">${DIETARY_OPTIONS.map((t) => `<button type="button" class="diet-tag ${(m.dietary || []).includes(t) ? "active" : ""}" onclick="toggleDietary('${h.id}','${m.id}','${t}')">${t}</button>`).join("")}</div>
+          ${isEditingMem ? `
+            <div class="inline-add-box" style="margin-top:8px;">
+              <input type="text" id="edit-mem-name-${m.id}" value="${escapeHtml(m.name)}" placeholder="Full Name" />
+              <div class="date-row">
+                <input type="date" id="edit-mem-bday-${m.id}" value="${escapeHtml(m.birthdate)}" />
+                <select id="edit-mem-type-${m.id}">
+                  <option value="child" ${!m.isParent ? "selected" : ""}>Child</option>
+                  <option value="parent" ${m.isParent ? "selected" : ""}>Parent / Adult</option>
+                </select>
+              </div>
+              <div class="meal-actions-row" style="margin-top:0;">
+                <button type="button" class="btn-small primary" onclick="saveEditedMember('${h.id}','${m.id}')">Save</button>
+                <button type="button" class="btn-small" onclick="toggleEditMember('${h.id}','${m.id}')">Cancel</button>
+                <button type="button" class="btn-small danger" style="margin-left:auto;" onclick="deleteFamilyMember('${h.id}','${m.id}')">Remove</button>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="card family-dir-card" style="--hh-color:${escapeHtml(h.badgeColor)};">
+        <div class="family-dir-header">
+          <div class="family-dir-header-left">
+            ${renderHouseholdBadgeHtml(h)}
+            <h2>${escapeHtml(famTitle)}</h2>
+          </div>
+          <div class="family-dir-header-right">
+            <span class="metric-chip">${h.members.length}</span>
+            ${isAdmin ? `<button type="button" class="btn-small icon-only" title="Edit family" onclick="toggleEditFamily('${h.id}')">${ICONS.edit}</button>` : ""}
+          </div>
+        </div>
+        <div class="family-dir-body">
+          ${editFamHtml}
+          ${membersHtml || `<p class="muted-text" style="padding:6px 0;">No members listed yet.</p>`}
+          <button type="button" class="add-member-toggle" onclick="document.getElementById('add-form-${h.id}').classList.toggle('open')">Add Member</button>
+          <div class="add-member-form" id="add-form-${h.id}">
+            <input type="text" id="new-name-${h.id}" placeholder="Full Name" />
+            <input type="date" id="new-bday-${h.id}" />
+            <div class="date-row">
+              <select id="new-shirt-${h.id}">${SHIRT_SIZES.map((s) => `<option value="${s}">Shirt: ${s}</option>`).join("")}</select>
+              <select id="new-type-${h.id}">
+                <option value="child" selected>Child</option>
+                <option value="parent">Parent / Adult</option>
+              </select>
+            </div>
+            <button type="button" class="btn-primary" onclick="addFamilyMember('${h.id}')">Save Member</button>
+          </div>
+        </div>
+      </div>
+    `;
   }).join("");
 }
 function changeMemberShirt(hId, mId, s) { const m = households.find((x) => x.id === hId)?.members.find((x) => x.id === mId); if (m) { m.shirt = s; saveFamilyData(); renderFamilyDirectory(document.getElementById("family-search").value); } }
 function toggleDietary(hId, mId, t) { const m = households.find((x) => x.id === hId)?.members.find((x) => x.id === mId); if (!m) return; m.dietary = (m.dietary || []).includes(t) ? m.dietary.filter((x) => x !== t) : [...(m.dietary || []), t]; saveFamilyData(); renderFamilyDirectory(document.getElementById("family-search").value); renderMealsTab(); }
-function addFamilyMember(hId) { const name = document.getElementById(`new-name-${hId}`).value.trim(), bday = document.getElementById(`new-bday-${hId}`).value, shirt = document.getElementById(`new-shirt-${hId}`).value; if (!name || !bday) return; households.find((x) => x.id === hId).members.push({ id: "m" + Date.now(), name, birthdate: bday, shirt, dietary: [] }); saveFamilyData(); renderActiveEvent(); }
+function addFamilyMember(hId) {
+  const name = document.getElementById(`new-name-${hId}`).value.trim();
+  const bday = document.getElementById(`new-bday-${hId}`).value;
+  const shirt = document.getElementById(`new-shirt-${hId}`).value;
+  const isParent = document.getElementById(`new-type-${hId}`)?.value === "parent";
+  if (!name || !bday) return;
+  const member = { id: "m" + Date.now(), name, birthdate: bday, shirt, dietary: [], isParent };
+  households.find((x) => x.id === hId).members.push(member);
+  ensureHouseholdFields();
+  saveFamilyData();
+  renderActiveEvent();
+}
 
 // ===== MANAGE EVENTS =====
 function renderManageEventCard(ev) {
@@ -1838,34 +2342,101 @@ function saveEventFromPage() {
 }
 
 // ===== ADMIN CONTROLS =====
+function toggleAdminFamilyCard(hId) {
+  openAdminFamilyIds[hId] = !openAdminFamilyIds[hId];
+  renderAdminControlsTab();
+}
 function renderAdminControlsTab() {
-  ensureHouseholdBadgeFields();
+  ensureHouseholdFields();
   document.getElementById("admin-roles-list").innerHTML = households.map((h) => {
+    const isOpen = Boolean(openAdminFamilyIds[h.id]);
+    const parents = h.members.filter((m) => m.isParent);
+    const children = h.members.filter((m) => !m.isParent);
     const colorDots = BADGE_COLOR_PALETTE.map((c) => `
-      <button type="button" class="color-dot-btn ${h.badgeColor === c ? "selected" : ""}" style="background:${c};" onclick="changeHouseholdColor('${h.id}','${c}')" aria-label="Color ${c}"></button>
+      <button type="button" class="color-dot-btn ${h.badgeColor === c ? "selected" : ""}" style="background:${c};" onclick="event.stopPropagation();changeHouseholdColor('${h.id}','${c}')" aria-label="Color ${c}"></button>
     `).join("");
 
+    const parentNames = parents.length ? parents.map((p) => p.name).join(" & ") : "No parents assigned";
+    const summaryText = children.length
+      ? `Parents: ${h.role} · ${children.length} ${children.length === 1 ? "kid" : "kids"} · Tap for permissions`
+      : `Parents: ${h.role} · Tap for permissions`;
+
+    const childrenHtml = children.length ? children.map((m) => {
+      const age = calculateAge(m.birthdate);
+      const isIndep = m.role === "Member" || m.role === "Admin";
+      const childBadge = m.badge || inferChildBadge(m, h);
+      const helperNote = isIndep
+        ? "Independent profile · Shares family color"
+        : (age >= 18 ? "Manually set to Dependant (no separate profile)" : "Under 18 default · Auto-promotes to Member at 18");
+      return `
+        <div class="admin-member-row">
+          <div class="meal-slot-top">
+            <div style="min-width:0;">
+              <div class="member-name-row">
+                <span class="member-name">${escapeHtml(m.name)}</span>
+                <span class="muted-text">${age} yrs</span>
+              </div>
+              <div class="member-sub">${helperNote}</div>
+            </div>
+            <select class="admin-role-select" onchange="changeChildRole('${h.id}','${m.id}',this.value)">
+              <option value="Dependant" ${m.role === "Dependant" ? "selected" : ""}>Dependant</option>
+              <option value="Member" ${m.role === "Member" ? "selected" : ""}>Member</option>
+              <option value="Admin" ${m.role === "Admin" ? "selected" : ""}>Admin</option>
+            </select>
+          </div>
+          ${isIndep ? `
+            <div class="admin-child-badge-row">
+              ${renderSolidBadgeHtml(childBadge, h.badgeColor, false)}
+              <input type="text" id="child-badge-input-${h.id}-${m.id}" maxlength="4" value="${escapeHtml(childBadge)}" style="width:74px;text-transform:uppercase;font-weight:800;text-align:center;padding:5px 8px;" />
+              <button type="button" class="btn-small" onclick="saveChildBadge('${h.id}','${m.id}')">Set Code</button>
+              <span class="muted-text" style="font-size:11px;margin-left:auto;">Inherits ${escapeHtml(h.badge)} color</span>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }).join("") : `<p class="muted-text" style="padding:4px 0;">No children in this family.</p>`;
+
     return `
-      <div class="admin-hh-row">
-        <div class="meal-slot-top">
-          <div style="display:flex;align-items:center;gap:9px;">
-            <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
-            <div>
+      <div class="admin-hh-card ${isOpen ? "open" : ""}" style="--hh-color:${escapeHtml(h.badgeColor)};">
+        <button type="button" class="admin-hh-head" onclick="toggleAdminFamilyCard('${h.id}')">
+          <div class="admin-hh-head-left">
+            ${renderHouseholdBadgeHtml(h)}
+            <div style="min-width:0;">
               <div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div>
-              <div class="member-sub">${escapeHtml(h.shortName)}</div>
+              <div class="member-sub">${escapeHtml(summaryText)}</div>
             </div>
           </div>
-          <select style="width:auto;padding:5px 10px;font-weight:700;" onchange="changeHouseholdRole('${h.id}',this.value)">
-            <option value="Admin" ${h.role === "Admin" ? "selected" : ""}>Admin</option>
-            <option value="Member" ${h.role === "Member" ? "selected" : ""}>Member</option>
-          </select>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div class="admin-hh-head-right">
+            <span class="metric-chip">${h.members.length}</span>
+            ${ICONS.chevron}
+          </div>
+        </button>
+        <div class="admin-hh-style-bar" onclick="event.stopPropagation()">
           <div style="display:flex;align-items:center;gap:6px;">
             <input type="text" id="badge-input-${h.id}" maxlength="4" value="${escapeHtml(h.badge)}" style="width:74px;text-transform:uppercase;font-weight:800;text-align:center;padding:5px 8px;" />
             <button type="button" class="btn-small" onclick="saveHouseholdBadge('${h.id}')">Set Code</button>
           </div>
           <div class="color-dots-row">${colorDots}</div>
+        </div>
+        <div class="admin-hh-members">
+          <div class="admin-perm-section-label">Parents (Shared Unit)</div>
+          <div class="admin-unit-row">
+            <div class="meal-slot-top">
+              <div style="min-width:0;">
+                <div class="member-name-row">
+                  ${renderHouseholdBadgeHtml(h)}
+                  <span class="member-name">${escapeHtml(parentNames)}</span>
+                </div>
+                <div class="member-sub">Shared permissions & family badge</div>
+              </div>
+              <select class="admin-role-select" onchange="changeHouseholdRole('${h.id}',this.value)">
+                <option value="Admin" ${h.role === "Admin" ? "selected" : ""}>Admin</option>
+                <option value="Member" ${h.role === "Member" ? "selected" : ""}>Member</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-perm-section-label">Children (${children.length})</div>
+          ${childrenHtml}
         </div>
       </div>
     `;
@@ -1887,7 +2458,38 @@ function changeHouseholdColor(hId, color) {
   saveFamilyData();
   renderActiveEvent();
 }
-function changeHouseholdRole(hId, role) { const h = households.find((x) => x.id === hId); if (h) { h.role = role; saveFamilyData(); renderActiveEvent(); } }
+function changeHouseholdRole(hId, role) {
+  const h = households.find((x) => x.id === hId);
+  if (!h || (role !== "Admin" && role !== "Member")) return;
+  h.role = role;
+  saveFamilyData();
+  renderActiveEvent();
+}
+function changeChildRole(hId, mId, role) {
+  const h = households.find((x) => x.id === hId);
+  const m = h?.members.find((x) => x.id === mId);
+  if (!h || !m || m.isParent || !MEMBER_ROLES.includes(role)) return;
+  m.role = role;
+  const age = calculateAge(m.birthdate);
+  if (age >= 18) m.autoPromoted18 = true;
+  if (role === "Member" || role === "Admin") {
+    m.badge = String(m.badge || inferChildBadge(m, h)).trim().toUpperCase().slice(0, 4) || "KID";
+  } else if (selectedProfileId === getChildProfileId(h, m)) {
+    selectedProfileId = h.id;
+    localStorage.setItem(STORAGE_KEY_PROFILE_ID, selectedProfileId);
+  }
+  saveFamilyData();
+  renderActiveEvent();
+}
+function saveChildBadge(hId, mId) {
+  const h = households.find((x) => x.id === hId);
+  const m = h?.members.find((x) => x.id === mId);
+  const raw = document.getElementById(`child-badge-input-${hId}-${mId}`)?.value.trim().toUpperCase().slice(0, 4);
+  if (!h || !m || !raw) return;
+  m.badge = raw;
+  saveFamilyData();
+  renderActiveEvent();
+}
 function exportBackupJson() { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), households, events }, null, 2)], { type: "application/json" }); const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = "wells-family-app-backup.json"; a.click(); URL.revokeObjectURL(u); }
 function resetLocalDemoData() { if (!confirm("Reset local browser data back to defaults?")) return; localStorage.removeItem(STORAGE_KEY_EVENTS); localStorage.removeItem(STORAGE_KEY_FAMILY_DATA); localStorage.removeItem(STORAGE_KEY_ACTIVE_EVENT_ID); loadFamilyData(); loadEventsData(); renderActiveEvent(); navigateToView("home"); }
 
