@@ -189,16 +189,21 @@ function getCountdownText(startStr, endStr) {
 }
 
 // ===== ARCHIVE & CHRONOLOGICAL SORTING =====
-function isEventArchived(ev) {
+function isEventAutoArchived(ev) {
   const archiveAfter = parseLocalDate(ev.endDate);
   archiveAfter.setDate(archiveAfter.getDate() + 7);
   archiveAfter.setHours(23, 59, 59, 999);
   return new Date() > archiveAfter;
 }
+function isEventArchived(ev) {
+  return Boolean(ev?.archived) || isEventAutoArchived(ev);
+}
 function getSortedEvents(includeArchived = true) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const list = includeArchived ? [...events] : events.filter((e) => !isEventArchived(e));
   return list.sort((a, b) => {
+    const aArch = isEventArchived(a), bArch = isEventArchived(b);
+    if (aArch !== bArch) return aArch ? 1 : -1;
     const aEnd = parseLocalDate(a.endDate), bEnd = parseLocalDate(b.endDate);
     const aPast = aEnd < today, bPast = bEnd < today;
     if (aPast !== bPast) return aPast ? 1 : -1;
@@ -408,9 +413,9 @@ function loadEventsData() {
 
   const savedActive = localStorage.getItem(STORAGE_KEY_ACTIVE_EVENT_ID);
   const visible = getSortedEvents(false);
-  activeEventId = (savedActive && events.some((e) => e.id === savedActive))
+  activeEventId = (savedActive && visible.some((e) => e.id === savedActive))
     ? savedActive
-    : (visible[0]?.id || events[0].id);
+    : (visible[0]?.id || (savedActive && events.some((e) => e.id === savedActive) ? savedActive : events[0].id));
   localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
 }
 
@@ -608,9 +613,16 @@ function selectHouseholdProfile(name) {
 // ===== HOME HUB =====
 function renderEventSwitcher() {
   const visible = getSortedEvents(false);
-  const list = visible.some((e) => e.id === activeEventId) ? visible : getSortedEvents(true);
+  const activeEv = getActiveEvent();
+  const list = [...visible];
+  if (activeEv && !list.some((e) => e.id === activeEv.id)) {
+    list.push(activeEv);
+  }
   document.getElementById("event-switcher").innerHTML = list
-    .map((ev) => `<option value="${ev.id}" ${ev.id === activeEventId ? "selected" : ""}>${escapeHtml(ev.title)}</option>`)
+    .map((ev) => {
+      const label = isEventArchived(ev) ? `${ev.title} (Archived)` : ev.title;
+      return `<option value="${ev.id}" ${ev.id === activeEventId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    })
     .join("");
 }
 function renderHomeImportantHighlights(ev, attending) {
@@ -676,7 +688,7 @@ function renderActiveEvent() {
   document.getElementById("hero-watermark").innerHTML = THEME_WATERMARKS[ev.theme] || THEME_WATERMARKS.thanksgiving;
   document.getElementById("event-theme-badge").textContent = themeObj.label;
   document.getElementById("event-title").textContent = ev.title;
-  document.getElementById("event-countdown").textContent = getCountdownText(ev.startDate, ev.endDate);
+  document.getElementById("event-countdown").textContent = ev.archived ? "Archived" : getCountdownText(ev.startDate, ev.endDate);
   document.getElementById("event-meta").innerHTML = `
     <span class="hero-meta-item">${ICONS.calendar} ${formatDateRangeDisplay(ev.startDate, ev.endDate)}</span>
     <span class="hero-meta-item">${ICONS.users} ${stats.total}/${totalFamily}</span>
@@ -1647,27 +1659,57 @@ function toggleDietary(hId, mId, t) { const m = households.find((x) => x.id === 
 function addFamilyMember(hId) { const name = document.getElementById(`new-name-${hId}`).value.trim(), bday = document.getElementById(`new-bday-${hId}`).value, shirt = document.getElementById(`new-shirt-${hId}`).value; if (!name || !bday) return; households.find((x) => x.id === hId).members.push({ id: "m" + Date.now(), name, birthdate: bday, shirt, dietary: [] }); saveFamilyData(); renderActiveEvent(); }
 
 // ===== MANAGE EVENTS =====
-function renderManageEventsTab() {
-  const sorted = getSortedEvents(true);
-  document.getElementById("manage-events-list").innerHTML = sorted.map((ev) => {
-    const manualArch = Boolean(ev.archived), autoArch = isEventArchived(ev), isArch = manualArch || autoArch;
-    return `
-      <div class="travel-card">
-        <div class="meal-slot-top">
-          <div>
-            <div class="member-name">${escapeHtml(ev.title)} ${ev.id === activeEventId ? `<span class="diet-mini">Active</span>` : ""} ${isArch ? `<span class="chef-pill">${manualArch ? "Archived" : "Auto-Archived"}</span>` : ""}</div>
-            <div class="member-sub">${formatDateRangeDisplay(ev.startDate, ev.endDate)} · ${ALL_THEMES[ev.theme]?.label || ev.theme}</div>
+function renderManageEventCard(ev) {
+  const manualArch = Boolean(ev.archived);
+  const autoArch = isEventAutoArchived(ev);
+  const isArch = manualArch || autoArch;
+  const isCurrent = ev.id === activeEventId;
+  const statusBadges = [
+    isCurrent ? `<span class="diet-mini">${isArch ? "Viewing" : "Active"}</span>` : "",
+    isArch ? `<span class="archived-badge">${manualArch ? "Archived" : "Auto-Archived"}</span>` : ""
+  ].filter(Boolean).join(" ");
+  const archMeta = isArch
+    ? `<div class="event-archived-note">Hidden from event dropdown${!manualArch && autoArch ? " · Ended 7+ days ago" : ""}</div>`
+    : "";
+  return `
+    <div class="event-manage-card ${isArch ? "is-archived" : ""} ${isCurrent ? "is-current" : ""}">
+      <div class="meal-slot-top">
+        <div class="event-manage-info">
+          <div class="event-manage-title-row">
+            <span class="member-name">${escapeHtml(ev.title)}</span>
+            ${statusBadges}
           </div>
-        </div>
-        <div class="meal-actions-row">
-          <button type="button" class="btn-small" onclick="activeEventId='${ev.id}';localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID,'${ev.id}');renderActiveEvent();navigateToView('home');">Open</button>
-          <button type="button" class="btn-small" onclick="duplicateEventById('${ev.id}')">Duplicate</button>
-          <button type="button" class="btn-small" onclick="toggleArchiveEvent('${ev.id}')">${manualArch ? "Unarchive" : "Archive"}</button>
-          ${events.length > 1 ? `<button type="button" class="btn-small danger" onclick="deleteEventById('${ev.id}')">Delete</button>` : ""}
+          <div class="member-sub">${formatDateRangeDisplay(ev.startDate, ev.endDate)} · ${ALL_THEMES[ev.theme]?.label || ev.theme}</div>
+          ${archMeta}
         </div>
       </div>
-    `;
-  }).join("");
+      <div class="meal-actions-row">
+        <button type="button" class="btn-small" onclick="activeEventId='${ev.id}';localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID,'${ev.id}');renderActiveEvent();navigateToView('home');">Open</button>
+        <button type="button" class="btn-small" onclick="duplicateEventById('${ev.id}')">Duplicate</button>
+        <button type="button" class="btn-small" onclick="toggleArchiveEvent('${ev.id}')">${manualArch ? "Unarchive" : "Archive"}</button>
+        ${events.length > 1 ? `<button type="button" class="btn-small danger" onclick="deleteEventById('${ev.id}')">Delete</button>` : ""}
+      </div>
+    </div>
+  `;
+}
+function renderManageEventsTab() {
+  const sorted = getSortedEvents(true);
+  const activeEvents = sorted.filter((ev) => !isEventArchived(ev));
+  const archivedEvents = sorted.filter((ev) => isEventArchived(ev));
+  const parts = [];
+  if (activeEvents.length) {
+    parts.push(`<div class="events-section-label">Active Events (${activeEvents.length})</div>`);
+    parts.push(activeEvents.map(renderManageEventCard).join(""));
+  } else {
+    parts.push(`<div class="events-section-label">Active Events (0)</div>`);
+    parts.push(`<p class="muted-text" style="padding:4px 0 8px;">No active events. Create a new event or unarchive one below.</p>`);
+  }
+  if (archivedEvents.length) {
+    parts.push(`<div class="events-section-divider"></div>`);
+    parts.push(`<div class="events-section-label is-archived">Archived Events (${archivedEvents.length})</div>`);
+    parts.push(archivedEvents.map(renderManageEventCard).join(""));
+  }
+  document.getElementById("manage-events-list").innerHTML = parts.join("");
 }
 function duplicateEventById(id) {
   const src = events.find((e) => e.id === id); if (!src) return;
@@ -1684,12 +1726,23 @@ function duplicateEventById(id) {
 }
 function toggleArchiveEvent(id) {
   const ev = events.find((e) => e.id === id); if (!ev) return;
-  ev.archived = !ev.archived; saveEventsData(); renderActiveEvent();
+  ev.archived = !ev.archived;
+  if (ev.archived && activeEventId === id) {
+    const nextActive = getSortedEvents(false)[0];
+    if (nextActive) {
+      activeEventId = nextActive.id;
+      localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
+    }
+  }
+  saveEventsData(); renderActiveEvent();
 }
 function deleteEventById(id) {
   if (events.length <= 1 || !confirm("Delete this gathering permanently?")) return;
   events = events.filter((e) => e.id !== id);
-  if (activeEventId === id) { activeEventId = getSortedEvents(true)[0].id; localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId); }
+  if (activeEventId === id) {
+    activeEventId = getSortedEvents(false)[0]?.id || getSortedEvents(true)[0].id;
+    localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
+  }
   saveEventsData(); renderActiveEvent();
 }
 

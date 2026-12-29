@@ -541,3 +541,49 @@ input[type="text"], input[type="password"], input[type="url"], input[type="date"
   background: var(--btn-grad); color: #fff; border: none; border-radius: 8px;
   padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0;
 }
+
+/* ===== MANAGE EVENTS: ACTIVE VS ARCHIVED ===== */
+.events-section-label {
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.65px;
+  color: var(--muted); margin: 4px 2px 8px;
+}
+.events-section-label.is-archived { color: #fbbf24; }
+[data-mode="light"] .events-section-label.is-archived { color: #b45309; }
+
+.events-section-divider {
+  border-top: 1px dashed var(--border); margin: 14px 0 10px;
+}
+
+.event-manage-card {
+  padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-2); margin-bottom: 8px;
+}
+.event-manage-card:last-child { margin-bottom: 0; }
+.event-manage-card.is-current {
+  border-color: rgba(var(--p-rgb), 0.48);
+  background: rgba(var(--p-rgb), 0.08);
+}
+.event-manage-card.is-archived {
+  border-style: dashed;
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(148, 163, 184, 0.06);
+}
+.event-manage-card.is-archived .member-name { opacity: 0.78; }
+.event-manage-info { min-width: 0; flex: 1; }
+.event-manage-title-row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.archived-badge {
+  display: inline-flex; align-items: center;
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px;
+  padding: 2px 7px; border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16); color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+[data-mode="light"] .archived-badge {
+  background: rgba(217, 119, 6, 0.12); color: #b45309;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+.event-archived-note {
+  font-size: 11px; color: var(--muted); margin-top: 4px; font-style: italic;
+}
