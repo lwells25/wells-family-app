@@ -12,25 +12,25 @@
     <header>
       <div class="header-top">
         <span class="badge" id="event-theme-badge">🍂 Thanksgiving Theme</span>
+        <div class="header-actions">
+          <button class="btn-header" id="open-setup-btn" type="button">⚙️ Event Setup</button>
+        </div>
       </div>
       <h1 id="event-title">Thanksgiving 2026</h1>
       <p id="event-meta">Wed, Nov 25 – Sun, Nov 29 • 7 Households (38 Total)</p>
       <div class="countdown-pill" id="event-countdown">Loading event status...</div>
+
+      <!-- Switch between saved or cloned family gatherings -->
+      <div class="event-Select-bar" id="event-switcher-wrap">
+        <select id="event-switcher" aria-label="Switch active gathering"></select>
+      </div>
     </header>
 
     <!-- Persistent Household Picker -->
     <div class="household-bar">
       <div style="flex: 1;">
         <label for="household-select">Viewing & Signing Up As:</label>
-        <select id="household-select">
-          <option value="Original Wells (Lance/Lisa)">Original Wells (Lance/Lisa)</option>
-          <option value="Steck (Leah/Kenley)">Steck (Leah/Kenley)</option>
-          <option value="Anderson (Lacey/John)">Anderson (Lacey/John)</option>
-          <option value="Tall Wells (Landon/Lisa)">Tall Wells (Landon/Lisa)</option>
-          <option value="Peterson (Loni/John)">Peterson (Loni/John)</option>
-          <option value="Wells (Luke/Josie)">Wells (Luke/Josie)</option>
-          <option value="Allen (Larissa/Scott)">Allen (Larissa/Scott)</option>
-        </select>
+        <select id="household-select"></select>
       </div>
       <span class="role-pill" id="role-badge">Admin</span>
     </div>
@@ -39,21 +39,32 @@
     <section id="tab-home" class="tab-panel active">
       <div class="card">
         <h2>Gathering Location & Details</h2>
-        <p class="muted-text" id="location-name">Capitol Reef Area Gathering</p>
-        <p class="muted-text" id="location-notes" style="margin-top: 4px;">
-          Address, Wi-Fi, and room notes will be editable in Event Setup.
-        </p>
-        <a class="btn-primary" id="navigate-btn" href="https://maps.google.com/?q=Capitol+Reef+National+Park,+UT" target="_blank">
+        <p style="font-weight: 700; font-size: 15px;" id="location-name"></p>
+        <p class="muted-text" id="location-address" style="margin-top: 2px;"></p>
+
+        <div class="info-grid">
+          <div class="info-box">
+            <strong>📶 Wi-Fi</strong>
+            <span id="location-wifi"></span>
+          </div>
+          <div class="info-box">
+            <strong>🔑 Check-In & Arrival Info</strong>
+            <span id="location-notes"></span>
+          </div>
+          <div class="info-box">
+            <strong>🛏️ Room & RV Notes</strong>
+            <span id="location-rooms"></span>
+          </div>
+        </div>
+
+        <a class="btn-primary" id="navigate-btn" href="#" target="_blank">
           🧭 Navigate to Gathering
         </a>
       </div>
 
       <div class="card">
         <h2 id="commitments-title">My Household's Commitments</h2>
-        <div id="commitments-list">
-          <div class="commitment-item">🦃 Meal and potluck items you claim will summarize right here.</div>
-          <div class="commitment-item">🎲 Shared games and gear assigned to your household will appear here.</div>
-        </div>
+        <div id="commitments-list"></div>
       </div>
     </section>
 
@@ -62,7 +73,7 @@
       <div class="card">
         <h2>Meals & Potluck Sign-Ups</h2>
         <p class="muted-text">
-          Coming in Milestone 4: Daily Breakfast, Lunch, and Dinner slots (Single Household, Communal Potluck, or On Your Own) with dietary icons (GF, DF, NF, V) and past portion notes.
+          Coming in Milestone 4: Interactive sign-ups powered by the daily Single / Communal / On Your Own meal schedule you configure in ⚙️ Event Setup.
         </p>
       </div>
     </section>
@@ -116,6 +127,92 @@
 
       <div id="households-directory"></div>
     </section>
+  </div>
+
+  <!-- EVENT SETUP MODAL (Admin Only) -->
+  <div class="modal-overlay" id="event-setup-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="setup-modal-title">⚙️ Event Setup</h2>
+        <button class="btn-close" id="close-setup-btn" type="button">✕ Close</button>
+      </div>
+
+      <!-- Choose Edit Current, New Blank, or Clone Past Event -->
+      <div class="setup-mode-bar">
+        <button class="mode-btn active" type="button" data-mode="edit">Edit Current</button>
+        <button class="mode-btn" type="button" data-mode="clone">📋 Clone Event</button>
+        <button class="mode-btn" type="button" data-mode="new">+ New Blank</button>
+      </div>
+
+      <div class="form-group" id="clone-source-group" style="display: none;">
+        <label for="clone-source-select">Copy Meal Structure & Items From:</label>
+        <select id="clone-source-select"></select>
+      </div>
+
+      <div class="form-group">
+        <label for="setup-title">Gathering Name</label>
+        <input type="text" id="setup-title" placeholder="e.g., Summer Reunion 2027" />
+      </div>
+
+      <div class="form-group">
+        <label for="setup-theme">Event Holiday Theme</label>
+        <select id="setup-theme">
+          <option value="thanksgiving">🍂 Thanksgiving</option>
+          <option value="christmas">🎄 Christmas</option>
+          <option value="summer">☀️ Summer Reunion</option>
+          <option value="camping">🏕️ Camping</option>
+        </select>
+      </div>
+
+      <div class="form-group date-row">
+        <div>
+          <label for="setup-start">Start Date</label>
+          <input type="date" id="setup-start" />
+        </div>
+        <div>
+          <label for="setup-end">End Date</label>
+          <input type="date" id="setup-end" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="setup-location-name">Location / Rental Name</label>
+        <input type="text" id="setup-location-name" placeholder="e.g., Bear Lake Cabin" />
+      </div>
+
+      <div class="form-group">
+        <label for="setup-address">Street Address or Map Search (powers Navigate button)</label>
+        <input type="text" id="setup-address" placeholder="e.g., Garden City, UT" />
+      </div>
+
+      <div class="form-group">
+        <label for="setup-wifi">Wi-Fi Network & Password</label>
+        <input type="text" id="setup-wifi" placeholder="e.g., CabinGuest / Wells2027!" />
+      </div>
+
+      <div class="form-group">
+        <label for="setup-notes">Check-In & Arrival Notes</label>
+        <textarea id="setup-notes" rows="2" placeholder="Gate codes, check-in time, RV parking..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="setup-rooms">Room & Sleeping Assignments Overview</label>
+        <textarea id="setup-rooms" rows="2" placeholder="Main floor master, bunk room, RV spots..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Daily Meal Assignment Setup (Breakfast / Lunch / Dinner)</label>
+        <p class="muted-text" style="font-size: 12px; margin-bottom: 8px;">
+          Choose which meals need a Single Household chef vs. a Communal Potluck list.
+        </p>
+        <div id="setup-meal-days"></div>
+      </div>
+
+      <button class="btn-primary" id="save-event-btn" type="button">
+        Save Gathering
+      </button>
+    </div>
+  </div>
 
   <!-- Clickable 5-Tab Bottom Navigation -->
   <nav class="bottom-nav">
@@ -142,6 +239,7 @@
   </nav>
 
   <script src="family-data.js"></script>
+  <script src="events-data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
