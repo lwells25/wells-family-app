@@ -86,58 +86,57 @@ const DEFAULT_EVENTS = [
         id: "comm-tg-dinner",
         title: "Thanksgiving Dinner Sign-Ups",
         items: [
-          { name: "Turkey", claimedBy: "Lance/Lisa", dietary: ["GF", "DF"] },
-          { name: "Ham", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
-          { name: "Potatoes", claimedBy: "Luke/Josie", dietary: ["GF"] },
-          { name: "Dairy-Free Mashed Potatoes", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
-          { name: "Gravy", claimedBy: "Leah/Kenley", dietary: [] },
-          { name: "GF + DF Gravy", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
-          { name: "Stuffing", claimedBy: "Lance/Lisa", dietary: [] },
-          { name: "Rolls", claimedBy: "Landon/Lisa", dietary: [] },
-          { name: "Monkey Bread", claimedBy: "Lacey/John", dietary: [] },
-          { name: "Relish Tray", claimedBy: "Leah/Kenley", dietary: ["GF", "DF", "V"] },
-          { name: "Deviled Eggs", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
-          { name: "Sweet Potato Casserole", claimedBy: "Lance/Lisa", dietary: [] },
-          { name: "Fresh Green Beans", claimedBy: "Loni/John", dietary: ["GF", "V"] },
-          { name: "Corn", claimedBy: "Larissa/Scott", dietary: ["GF", "V"] },
-          { name: "Apple Juice", claimedBy: "Larissa/Scott", dietary: ["GF", "DF", "V"] },
-          { name: "Baked Mac and Cheese", claimedBy: "Luke/Josie", dietary: ["V"] }
+          { id: "pi-1", name: "Turkey", claimedBy: "Lance/Lisa", dietary: ["GF", "DF"] },
+          { id: "pi-2", name: "Ham", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
+          { id: "pi-3", name: "Potatoes", claimedBy: "Luke/Josie", dietary: ["GF"] },
+          { id: "pi-4", name: "Dairy-Free Mashed Potatoes", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
+          { id: "pi-5", name: "Gravy", claimedBy: "Leah/Kenley", dietary: [] },
+          { id: "pi-6", name: "GF + DF Gravy", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
+          { id: "pi-7", name: "Stuffing", claimedBy: "Lance/Lisa", dietary: [] },
+          { id: "pi-8", name: "Rolls", claimedBy: "Landon/Lisa", dietary: [] },
+          { id: "pi-9", name: "Monkey Bread", claimedBy: "Lacey/John", dietary: [] },
+          { id: "pi-10", name: "Relish Tray", claimedBy: "Leah/Kenley", dietary: ["GF", "DF", "V"] },
+          { id: "pi-11", name: "Deviled Eggs", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
+          { id: "pi-12", name: "Sweet Potato Casserole", claimedBy: "Lance/Lisa", dietary: [] },
+          { id: "pi-13", name: "Fresh Green Beans", claimedBy: "Loni/John", dietary: ["GF", "V"] },
+          { id: "pi-14", name: "Corn", claimedBy: "Larissa/Scott", dietary: ["GF", "V"] },
+          { id: "pi-15", name: "Apple Juice", claimedBy: "Larissa/Scott", dietary: ["GF", "DF", "V"] },
+          { id: "pi-16", name: "Baked Mac and Cheese", claimedBy: "Luke/Josie", dietary: ["V"] }
         ]
       },
       {
         id: "comm-desserts",
         title: "Desserts",
         items: [
-          { name: "Loni's Lemon Pie", claimedBy: "Loni/John", dietary: [] },
-          { name: "GF & DF Apple Crisp", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
-          { name: "Pumpkin Pie", claimedBy: "Lance/Lisa", dietary: [] },
-          { name: "Chocolate Cream Pie", claimedBy: "Lance/Lisa", dietary: [] },
-          { name: "GF + DF Pumpkin Pie", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
-          { name: "Apple Pie", claimedBy: "Lacey/John", dietary: [] },
-          { name: "Vanilla Ice Cream", claimedBy: "Lacey/John", dietary: ["GF"] },
-          { name: "Cheesecake", claimedBy: "Landon/Lisa", dietary: [] },
-          { name: "Oreo Delight", claimedBy: "Luke/Josie", dietary: [] },
-          { name: "Pumpkin Roll", claimedBy: "Luke/Josie", dietary: [] }
+          { id: "pi-17", name: "Loni's Lemon Pie", claimedBy: "Loni/John", dietary: [] },
+          { id: "pi-18", name: "GF & DF Apple Crisp", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
+          { id: "pi-19", name: "Pumpkin Pie", claimedBy: "Lance/Lisa", dietary: [] },
+          { id: "pi-20", name: "Chocolate Cream Pie", claimedBy: "Lance/Lisa", dietary: [] },
+          { id: "pi-21", name: "GF + DF Pumpkin Pie", claimedBy: "Lacey/John", dietary: ["GF", "DF"] },
+          { id: "pi-22", name: "Apple Pie", claimedBy: "Lacey/John", dietary: [] },
+          { id: "pi-23", name: "Vanilla Ice Cream", claimedBy: "Lacey/John", dietary: ["GF"] },
+          { id: "pi-24", name: "Cheesecake", claimedBy: "Landon/Lisa", dietary: [] },
+          { id: "pi-25", name: "Oreo Delight", claimedBy: "Luke/Josie", dietary: [] },
+          { id: "pi-26", name: "Pumpkin Roll", claimedBy: "Luke/Josie", dietary: [] }
         ]
       },
       {
         id: "comm-lunch-goods",
         title: "Lunch Items, Snacks & Paper Goods",
         items: [
-          { name: "White Bread", claimedBy: "Leah/Kenley", dietary: [] },
-          { name: "Wheat Bread", claimedBy: "Lance/Lisa", dietary: [] },
-          { name: "Deli Meat", claimedBy: "Lance/Lisa", dietary: ["GF", "DF"] },
-          { name: "Sliced Pepperjack Cheese", claimedBy: "Larissa/Scott", dietary: ["GF"] },
-          { name: "Sliced Cheddar Cheese", claimedBy: "Luke/Josie", dietary: ["GF"] },
-          { name: "Mayo & Mustard", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
-          { name: "Chips & Salsa", claimedBy: "Luke/Josie", dietary: ["GF", "DF", "V"] },
-          { name: "Paper Plates & Bowls", claimedBy: "Luke/Josie", dietary: [] },
-          { name: "Plastic Cups", claimedBy: "Landon/Lisa", dietary: [] },
-          { name: "Napkins & Forks", claimedBy: "Leah/Kenley", dietary: [] }
+          { id: "pi-27", name: "White Bread", claimedBy: "Leah/Kenley", dietary: [] },
+          { id: "pi-28", name: "Wheat Bread", claimedBy: "Lance/Lisa", dietary: [] },
+          { id: "pi-29", name: "Deli Meat", claimedBy: "Lance/Lisa", dietary: ["GF", "DF"] },
+          { id: "pi-30", name: "Sliced Pepperjack Cheese", claimedBy: "Larissa/Scott", dietary: ["GF"] },
+          { id: "pi-31", name: "Sliced Cheddar Cheese", claimedBy: "Luke/Josie", dietary: ["GF"] },
+          { id: "pi-32", name: "Mayo & Mustard", claimedBy: "Loni/John", dietary: ["GF", "DF"] },
+          { id: "pi-33", name: "Chips & Salsa", claimedBy: "Luke/Josie", dietary: ["GF", "DF", "V"] },
+          { id: "pi-34", name: "Paper Plates & Bowls", claimedBy: "Luke/Josie", dietary: [] },
+          { id: "pi-35", name: "Plastic Cups", claimedBy: "Landon/Lisa", dietary: [] },
+          { id: "pi-36", name: "Napkins & Forks", claimedBy: "Leah/Kenley", dietary: [] }
         ]
       }
     ],
-    // Milestone 4B: Day-by-Day Itinerary, Travel Plans, Rooms & Ideas Board
     itineraryDays: [
       {
         date: "2026-11-25",
@@ -200,6 +199,31 @@ const DEFAULT_EVENTS = [
       { id: "idea-1", text: "Family trivia night hosted by Luke and Josie", addedBy: "Luke/Josie", votes: ["Luke/Josie", "Larissa/Scott"] },
       { id: "idea-2", text: "Max bench press competition 💪", addedBy: "Landon/Lisa", votes: ["Landon/Lisa", "Luke/Josie"] },
       { id: "idea-3", text: "Refit dance workout for the ladies 💃", addedBy: "Leah/Kenley", votes: ["Leah/Kenley", "Lacey/John", "Loni/John"] }
-    ]
+    ],
+    // Milestone 4C: Shared Games, Bedding & Gear Inventory
+    packingCategories: [
+      {
+        id: "pack-games",
+        title: "🎲 Games & Entertainment",
+        items: [
+          { id: "gear-1", name: "Karaoke speaker and mic", claimedBy: "Luke/Josie", packed: false },
+          { id: "gear-2", name: "Pando", claimedBy: "Larissa/Scott", packed: false },
+          { id: "gear-3", name: "Ravine", claimedBy: "Larissa/Scott", packed: false },
+          { id: "gear-4", name: "Panda Royale", claimedBy: "Lacey/John", packed: false },
+          { id: "gear-5", name: "Sounds Fishy", claimedBy: "Lacey/John", packed: false }
+        ]
+      },
+      {
+        id: "pack-gear",
+        title: "🛏️ Bedding, Towels & Misc Gear",
+        items: [
+          { id: "gear-6", name: "Towels", claimedBy: "Lance/Lisa", packed: false },
+          { id: "gear-7", name: "Mattress", claimedBy: "Lance/Lisa", packed: false },
+          { id: "gear-8", name: "Air mattress", claimedBy: "Lance/Lisa", packed: false },
+          { id: "gear-9", name: "Sleeping Pads (2)", claimedBy: "Lance/Lisa", packed: false }
+        ]
+      }
+    ],
+    householdLists: {}
   }
 ];

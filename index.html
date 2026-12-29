@@ -161,11 +161,79 @@
 
     <!-- TAB 4: GROCERY & PACKING LISTS -->
     <section id="tab-lists" class="tab-panel">
-      <div class="card">
-        <h2>Smart Grocery & Shared Gear Lists</h2>
-        <p class="muted-text">
-          Coming in Milestone 4: Auto-generated grocery checklist from your meal sign-ups plus shared family packing & game inventory.
-        </p>
+      <!-- 2-Way Thumb Switcher -->
+      <div class="lists-subnav" id="lists-subnav">
+        <button type="button" class="subnav-btn active" onclick="setListsSubview('grocery')">
+          🛒 Smart Grocery List
+        </button>
+        <button type="button" class="subnav-btn" onclick="setListsSubview('packing')">
+          🎒 Packing & Gear
+        </button>
+      </div>
+
+      <!-- SUBVIEW 1: SMART GROCERY CHECKLIST -->
+      <div id="lists-panel-grocery" class="lists-subpanel active">
+        <div class="portion-banner" id="grocery-progress-banner"></div>
+
+        <div class="card">
+          <h2 id="grocery-claimed-heading">From Your Meal & Potluck Sign-Ups</h2>
+          <p class="muted-text" style="font-size: 12px; margin-bottom: 8px;">
+            Auto-pulled from the Meals tab. Tap <strong>+ Ingredients</strong> on any dish to break out your store list.
+          </p>
+          <div id="grocery-claimed-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="household-header">
+            <h2 style="margin-bottom: 0;">Extra Household Groceries</h2>
+            <button type="button" class="btn-small" onclick="clearCheckedCustomGroceries()">
+              Clear Checked
+            </button>
+          </div>
+          <div id="grocery-custom-list"></div>
+          <div class="add-potluck-form">
+            <div class="add-potluck-row">
+              <input
+                type="text"
+                id="new-custom-grocery-input"
+                placeholder="Add road-trip snacks, drinks, foil..."
+              />
+              <button type="button" class="btn-small primary" onclick="addCustomGroceryItem()">
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBVIEW 2: SHARED PACKING, GAMES & PERSONAL CHECKLIST -->
+      <div id="lists-panel-packing" class="lists-subpanel">
+        <div class="potluck-header-bar" style="margin-top: 0;">
+          <h2>🎲 Shared Games & Event Gear</h2>
+          <div class="filter-pills" id="packing-filter-pills"></div>
+        </div>
+
+        <div id="shared-packing-categories"></div>
+
+        <div class="card">
+          <h2 id="personal-packing-heading">My Household's Suitcases & Essentials</h2>
+          <p class="muted-text" style="font-size: 12px; margin-bottom: 8px;">
+            Private checklist for your household to check off while loading the car.
+          </p>
+          <div id="personal-packing-list"></div>
+          <div class="add-potluck-form">
+            <div class="add-potluck-row">
+              <input
+                type="text"
+                id="new-personal-pack-input"
+                placeholder="Add chargers, pack-n-play, warm coats..."
+              />
+              <button type="button" class="btn-small primary" onclick="addPersonalPackItem()">
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 

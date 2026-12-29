@@ -17,12 +17,17 @@ let potluckFilter = "all";
 let openMealEditorKey = null;
 let newPotluckItemDietary = {};
 
-// Milestone 4B: Itinerary tab UI state
-let itinerarySubview = "schedule"; // "schedule" | "arrivals" | "rooms" | "ideas"
+// Itinerary tab UI state
+let itinerarySubview = "schedule";
 let selectedItineraryDay = "all";
 let openTravelEditorHouseholdId = null;
 let openAddActivityDay = null;
 let openScheduleIdeaId = null;
+
+// Milestone 4C: Lists tab UI state
+let listsSubview = "grocery"; // "grocery" | "packing"
+let packingFilter = "all"; // "all" | "mine" | "open"
+let openIngredientDishKey = null;
 
 // ===== SAFE HTML ESCAPING =====
 function escapeHtml(str) {
@@ -69,7 +74,7 @@ function loadEventsData() {
   }
 }
 
-// Upgrades browser localStorage from Milestones 3 & 4A without losing user edits
+// Upgrades browser localStorage from earlier milestones without losing user edits
 function upgradeSavedEventsData() {
   let changed = false;
   const defaultTg = DEFAULT_EVENTS[0];
@@ -111,6 +116,10 @@ function upgradeSavedEventsData() {
         ev.ideasBoard = JSON.parse(JSON.stringify(defaultTg.ideasBoard));
         changed = true;
       }
+      if (!ev.packingCategories) {
+        ev.packingCategories = JSON.parse(JSON.stringify(defaultTg.packingCategories));
+        changed = true;
+      }
     }
 
     if (ensureEventLogisticsFields(ev)) {
@@ -121,16 +130,25 @@ function upgradeSavedEventsData() {
   if (changed) saveEventsData();
 }
 
-// Ensures every event (including cloned or blank ones) has valid schedule, travel, room & idea structures
+// Ensures every event has valid schedule, travel, room, idea, grocery & packing structures
 function ensureEventLogisticsFields(ev) {
   let touched = false;
   const dates = buildDateList(ev.startDate, ev.endDate);
+
+  // Ensure every potluck item has a stable ID for grocery checklist tracking
+  (ev.communalLists || []).forEach((list, lIdx) => {
+    (list.items || []).forEach((item, iIdx) => {
+      if (!item.id) {
+        item.id = `pi_${lIdx}_${iIdx}_${Date.now()}`;
+        touched = true;
+      }
+    });
+  });
 
   if (!Array.isArray(ev.itineraryDays)) {
     ev.itineraryDays = dates.map((d) => ({ date: d, items: [] }));
     touched = true;
   } else {
-    // Keep itineraryDays aligned with the event's date range
     const existingMap = {};
     ev.itineraryDays.forEach((d) => {
       existingMap[d.date] = d.items || [];
@@ -191,6 +209,31 @@ function ensureEventLogisticsFields(ev) {
     touched = true;
   }
 
+  if (!Array.isArray(ev.packingCategories)) {
+    ev.packingCategories = [
+      { id: "pack-games", title: "🎲 Games & Entertainment", items: [] },
+      { id: "pack-gear", title: "🛏️ Bedding, Towels & Misc Gear", items: [] }
+    ];
+    touched = true;
+  }
+
+  if (!ev.householdLists || typeof ev.householdLists !== "object") {
+    ev.householdLists = {};
+    touched = true;
+  }
+
+  households.forEach((h) => {
+    if (!ev.householdLists[h.id]) {
+      ev.householdLists[h.id] = {
+        checkedAutoKeys: {},
+        dishIngredients: {},
+        customGroceries: [],
+        personalPacking: []
+      };
+      touched = true;
+    }
+  });
+
   return touched;
 }
 
@@ -205,6 +248,11 @@ function getActiveEvent() {
 function getCurrentHousehold() {
   const select = document.getElementById("household-select");
   return households.find((h) => h.name === select.value) || households[0];
+}
+
+function getHouseholdListState(ev, householdId) {
+  ensureEventLogisticsFields(ev);
+  return ev.householdLists[householdId];
 }
 
 // ===== DATE, AGE & ATTENDANCE HEADCOUNT HELPERS =====
@@ -301,7 +349,6 @@ function getCountdownText(startStr, endStr) {
   }
 }
 
-// Calculates exact headcount & adult-equivalent servings for either a specific date or the overall event
 function getAttendanceStats(ev, specificDate = null) {
   const activeHouseholds = households.filter((h) => {
     const plan = ev.travelPlans?.[h.id];
@@ -368,7 +415,6 @@ function renderActiveEvent() {
   document.getElementById("location-notes").textContent =
     ev.checkinNotes || "No check-in notes yet";
 
-  // Show general room notes + this household's specific room assignment on the Home Hub
   const myHousehold = getCurrentHousehold();
   const myRoom = ev.roomAssignments?.[myHousehold.id];
   const baseRoomNotes = ev.roomNotes || "No room notes yet";
@@ -384,6 +430,7 @@ function renderActiveEvent() {
   renderHouseholdCommitments();
   renderMealsTab();
   renderItineraryTab();
+  renderListsTab();
 }
 
 function renderHouseholdCommitments() {
@@ -394,7 +441,6 @@ function renderHouseholdCommitments() {
   const shortName = household.shortName;
   const items = [];
 
-  // Show travel summary at top of household commitments
   const plan = ev.travelPlans?.[household.id];
   if (plan) {
     if (plan.attending === false) {
@@ -428,9 +474,20 @@ function renderHouseholdCommitments() {
     });
   });
 
+  (ev.packingCategories || []).forEach((cat) => {
+    (cat.items || []).forEach((gear) => {
+      if (gear.claimedBy === shortName) {
+        const statusText = gear.packed ? " ✅ Packed" : "";
+        items.push(
+          `🎒 <strong>Shared Gear:</strong> ${escapeHtml(gear.name)}${statusText}`
+        );
+      }
+    });
+  });
+
   const listEl = document.getElementById("commitments-list");
   if (items.length === 0) {
-    listEl.innerHTML = `<div class="commitment-item muted-text">No meals or potluck items claimed for ${escapeHtml(shortName)} on this event yet.</div>`;
+    listEl.innerHTML = `<div class="commitment-item muted-text">No meals, potluck items, or gear claimed for ${escapeHtml(shortName)} yet.</div>`;
   } else {
     listEl.innerHTML = items
       .map((html) => `<div class="commitment-item">${html}</div>`)
@@ -444,8 +501,7 @@ function setupHouseholdPicker() {
   const savedHousehold = localStorage.getItem(STORAGE_KEY_HOUSEHOLD);
 
   select.innerHTML = households
-    .map((h) => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`
-    )
+    .map((h) => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`)
     .join("");
 
   if (savedHousehold && households.some((h) => h.name === savedHousehold)) {
@@ -456,6 +512,7 @@ function setupHouseholdPicker() {
 
   select.addEventListener("change", () => {
     localStorage.setItem(STORAGE_KEY_HOUSEHOLD, select.value);
+    openIngredientDishKey = null;
     updateSelectedHouseholdUI(select.value);
   });
 }
@@ -737,6 +794,7 @@ function claimSingleMeal(dayIdx, slotKey) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function releaseSingleMeal(dayIdx, slotKey) {
@@ -749,6 +807,7 @@ function releaseSingleMeal(dayIdx, slotKey) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function toggleMealEditor(editorKey) {
@@ -800,6 +859,7 @@ function saveSingleMealEdits(dayIdx, slotKey, isCommunal) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function scrollToPotluckLists() {
@@ -954,6 +1014,7 @@ function claimPotluckItem(listIdx, itemIdx) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function releasePotluckItem(listIdx, itemIdx) {
@@ -965,6 +1026,7 @@ function releasePotluckItem(listIdx, itemIdx) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function togglePotluckItemDiet(listIdx, itemIdx, tag) {
@@ -1012,6 +1074,7 @@ function addPotluckItem(listIdx, claimImmediately) {
 
   const dietary = [...(newPotluckItemDietary[list.id] || [])];
   list.items.push({
+    id: "pi_" + Date.now(),
     name,
     claimedBy: claimImmediately ? getCurrentHousehold().shortName : "",
     dietary
@@ -1023,6 +1086,7 @@ function addPotluckItem(listIdx, claimImmediately) {
   saveEventsData();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderListsTab();
 }
 
 function createCommunalList() {
@@ -1562,6 +1626,555 @@ function deleteIdea(ideaId) {
   renderItineraryTab();
 }
 
+// ===== MILESTONE 4C: SMART GROCERY CHECKLIST & SHARED PACKING LISTS =====
+function setListsSubview(subview) {
+  listsSubview = subview;
+  renderListsTab();
+}
+
+function setPackingFilter(filterVal) {
+  packingFilter = filterVal;
+  renderListsTab();
+}
+
+function renderListsTab() {
+  const ev = getActiveEvent();
+  if (!ev) return;
+
+  const btns = document.querySelectorAll("#lists-subnav .subnav-btn");
+  const keys = ["grocery", "packing"];
+  btns.forEach((btn, idx) => {
+    btn.classList.toggle("active", keys[idx] === listsSubview);
+  });
+
+  keys.forEach((key) => {
+    const panel = document.getElementById(`lists-panel-${key}`);
+    if (panel) panel.classList.toggle("active", key === listsSubview);
+  });
+
+  renderSmartGrocerySection(ev);
+  renderPackingAndGearSection(ev);
+}
+
+// Pulls all single-household meals & potluck items claimed by the selected household
+function collectClaimedFoodItems(ev, shortName) {
+  const claimed = [];
+
+  (ev.mealDays || []).forEach((day) => {
+    ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
+      const slot = day[slotKey];
+      if (slot && slot.mode === "single" && slot.chef === shortName) {
+        const mealLabel = slotKey.charAt(0).toUpperCase() + slotKey.slice(1);
+        claimed.push({
+          key: `meal_${day.date}_${slotKey}`,
+          title: slot.dish || `${mealLabel} (Dish TBD)`,
+          subtitle: `${formatShortDay(day.date)} ${mealLabel}${slot.note ? ` • Note: ${slot.note}` : ""}`
+        });
+      }
+    });
+  });
+
+  (ev.communalLists || []).forEach((list) => {
+    (list.items || []).forEach((item) => {
+      if (item.claimedBy === shortName) {
+        claimed.push({
+          key: `potluck_${list.id}_${item.id}`,
+          title: item.name,
+          subtitle: list.title
+        });
+      }
+    });
+  });
+
+  return claimed;
+}
+
+function renderSmartGrocerySection(ev) {
+  const household = getCurrentHousehold();
+  const hLists = getHouseholdListState(ev, household.id);
+  const claimedFood = collectClaimedFoodItems(ev, household.shortName);
+
+  document.getElementById("grocery-claimed-heading").textContent =
+    `${household.shortName}'s Meal & Potluck Items`;
+
+  let totalGroceryTasks = 0;
+  let checkedGroceryTasks = 0;
+
+  // Render auto-pulled dishes & their custom ingredient breakdowns
+  const claimedContainer = document.getElementById("grocery-claimed-list");
+  if (claimedFood.length === 0) {
+    claimedContainer.innerHTML = `<p class="muted-text" style="padding: 6px 0; font-size: 13px;">No meals or potluck items claimed for ${escapeHtml(household.shortName)} yet. Claim dishes on the Meals tab and they appear here automatically!</p>`;
+  } else {
+    claimedContainer.innerHTML = claimedFood
+      .map((dish) => {
+        const isTopChecked = Boolean(hLists.checkedAutoKeys[dish.key]);
+        const ingredients = hLists.dishIngredients[dish.key] || [];
+        const isAddingIng = openIngredientDishKey === dish.key;
+
+        totalGroceryTasks += 1 + ingredients.length;
+        if (isTopChecked) checkedGroceryTasks += 1;
+        checkedGroceryTasks += ingredients.filter((i) => i.checked).length;
+
+        const ingredientsHtml =
+          ingredients.length > 0
+            ? `
+              <div class="ingredients-nest">
+                ${ingredients
+                  .map(
+                    (ing) => `
+                    <div class="ingredient-item">
+                      <label class="check-label-wrap">
+                        <input
+                          type="checkbox"
+                          ${ing.checked ? "checked" : ""}
+                          onchange="toggleDishIngredientCheck('${dish.key}', '${ing.id}')"
+                        />
+                        <span class="check-title ${ing.checked ? "done" : ""}" style="font-size: 13px; font-weight: 600;">
+                          ${escapeHtml(ing.text)}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        class="btn-small"
+                        style="padding: 2px 7px;"
+                        onclick="deleteDishIngredient('${dish.key}', '${ing.id}')"
+                      >✕</button>
+                    </div>
+                  `
+                  )
+                  .join("")}
+              </div>
+            `
+            : "";
+
+        const addIngredientFormHtml = isAddingIng
+          ? `
+            <div class="inline-add-box" style="margin-left: 28px;">
+              <div class="inline-add-row">
+                <input
+                  type="text"
+                  id="ing-input-${dish.key}"
+                  placeholder="Ingredient & qty (e.g., 6 lbs pork shoulder)..."
+                />
+                <button type="button" class="btn-small primary" onclick="addDishIngredient('${dish.key}')">
+                  Add
+                </button>
+              </div>
+            </div>
+          `
+          : "";
+
+        return `
+          <div class="check-row" style="flex-direction: column; align-items: stretch;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+              <label class="check-label-wrap">
+                <input
+                  type="checkbox"
+                  ${isTopChecked ? "checked" : ""}
+                  onchange="toggleAutoGroceryCheck('${dish.key}')"
+                />
+                <div>
+                  <div class="check-title ${isTopChecked ? "done" : ""}">${escapeHtml(dish.title)}</div>
+                  <div class="check-meta">${escapeHtml(dish.subtitle)}</div>
+                </div>
+              </label>
+              <button
+                type="button"
+                class="btn-small"
+                onclick="toggleDishIngredientBox('${dish.key}')"
+              >
+                ${isAddingIng ? "Done" : "+ Ingredients"}
+              </button>
+            </div>
+            ${ingredientsHtml}
+            ${addIngredientFormHtml}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Render extra custom household groceries
+  const customGroceries = hLists.customGroceries || [];
+  totalGroceryTasks += customGroceries.length;
+  checkedGroceryTasks += customGroceries.filter((g) => g.checked).length;
+
+  const customContainer = document.getElementById("grocery-custom-list");
+  if (customGroceries.length === 0) {
+    customContainer.innerHTML = `<p class="muted-text" style="padding: 6px 0; font-size: 13px;">No extra groceries added for ${escapeHtml(household.shortName)} yet.</p>`;
+  } else {
+    customContainer.innerHTML = customGroceries
+      .map(
+        (item) => `
+          <div class="check-row">
+            <label class="check-label-wrap">
+              <input
+                type="checkbox"
+                ${item.checked ? "checked" : ""}
+                onchange="toggleCustomGroceryItem('${item.id}')"
+              />
+              <span class="check-title ${item.checked ? "done" : ""}">${escapeHtml(item.text)}</span>
+            </label>
+            <button type="button" class="btn-small" onclick="deleteCustomGroceryItem('${item.id}')">✕</button>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  document.getElementById("grocery-progress-banner").innerHTML = `
+    <strong>🛒 ${escapeHtml(household.shortName)} Grocery Progress: ${checkedGroceryTasks} of ${totalGroceryTasks} Checked</strong>
+    <p>Check items off right in the store aisle — your progress saves automatically.</p>
+  `;
+}
+
+function toggleAutoGroceryCheck(dishKey) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.checkedAutoKeys[dishKey] = !hLists.checkedAutoKeys[dishKey];
+  saveEventsData();
+  renderListsTab();
+}
+
+function toggleDishIngredientBox(dishKey) {
+  openIngredientDishKey = openIngredientDishKey === dishKey ? null : dishKey;
+  renderListsTab();
+}
+
+function addDishIngredient(dishKey) {
+  const input = document.getElementById(`ing-input-${dishKey}`);
+  const text = input?.value.trim() || "";
+  if (!text) {
+    alert("Type an ingredient and quantity first.");
+    return;
+  }
+
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.dishIngredients[dishKey] = hLists.dishIngredients[dishKey] || [];
+  hLists.dishIngredients[dishKey].push({
+    id: "ing_" + Date.now(),
+    text,
+    checked: false
+  });
+
+  saveEventsData();
+  renderListsTab();
+}
+
+function toggleDishIngredientCheck(dishKey, ingId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  const ing = (hLists.dishIngredients[dishKey] || []).find((i) => i.id === ingId);
+  if (!ing) return;
+
+  ing.checked = !ing.checked;
+  saveEventsData();
+  renderListsTab();
+}
+
+function deleteDishIngredient(dishKey, ingId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.dishIngredients[dishKey] = (hLists.dishIngredients[dishKey] || []).filter(
+    (i) => i.id !== ingId
+  );
+  saveEventsData();
+  renderListsTab();
+}
+
+function addCustomGroceryItem() {
+  const input = document.getElementById("new-custom-grocery-input");
+  const text = input.value.trim();
+  if (!text) {
+    alert("Enter a grocery item first.");
+    return;
+  }
+
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.customGroceries.push({
+    id: "cg_" + Date.now(),
+    text,
+    checked: false
+  });
+
+  input.value = "";
+  saveEventsData();
+  renderListsTab();
+}
+
+function toggleCustomGroceryItem(itemId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  const item = hLists.customGroceries.find((i) => i.id === itemId);
+  if (!item) return;
+
+  item.checked = !item.checked;
+  saveEventsData();
+  renderListsTab();
+}
+
+function deleteCustomGroceryItem(itemId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.customGroceries = hLists.customGroceries.filter((i) => i.id !== itemId);
+  saveEventsData();
+  renderListsTab();
+}
+
+function clearCheckedCustomGroceries() {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.customGroceries = hLists.customGroceries.filter((i) => !i.checked);
+  saveEventsData();
+  renderListsTab();
+}
+
+// ===== SHARED PACKING, GAMES & PERSONAL SUITCASE CHECKLIST =====
+function renderPackingAndGearSection(ev) {
+  const household = getCurrentHousehold();
+  const myShort = household.shortName;
+  const isAdmin = household.role === "Admin";
+  const hLists = getHouseholdListState(ev, household.id);
+
+  // Filter pills: All / Mine / Needed
+  document.getElementById("packing-filter-pills").innerHTML = [
+    { key: "all", label: "All" },
+    { key: "mine", label: "My Gear" },
+    { key: "open", label: "Needed" }
+  ]
+    .map(
+      (f) =>
+        `<button type="button" class="day-pill ${packingFilter === f.key ? "active" : ""}" style="padding: 5px 10px;" onclick="setPackingFilter('${f.key}')">${f.label}</button>`
+    )
+    .join("");
+
+  const categories = ev.packingCategories || [];
+  document.getElementById("shared-packing-categories").innerHTML = categories
+    .map((cat, catIdx) => {
+      const rowsHtml = (cat.items || [])
+        .map((item, itemIdx) => {
+          const isOpen = !item.claimedBy;
+          const isMine = item.claimedBy === myShort;
+
+          if (packingFilter === "mine" && !isMine) return "";
+          if (packingFilter === "open" && !isOpen) return "";
+
+          let rightControls = "";
+          if (isOpen) {
+            rightControls = `<button type="button" class="btn-small primary" onclick="claimGearItem(${catIdx}, ${itemIdx})">I'll Bring</button>`;
+          } else if (isMine) {
+            rightControls = `
+              ${item.packed ? `<span class="packed-pill">✓ Packed</span>` : ""}
+              <button type="button" class="btn-small danger" onclick="releaseGearItem(${catIdx}, ${itemIdx})">Release</button>
+            `;
+          } else {
+            rightControls = `
+              ${item.packed ? `<span class="packed-pill">✓ Packed</span>` : ""}
+              <span class="chef-pill">${escapeHtml(item.claimedBy)}</span>
+              ${
+                isAdmin
+                  ? `<button type="button" class="btn-small" title="Unassign" onclick="releaseGearItem(${catIdx}, ${itemIdx})">✕</button>`
+                  : ""
+              }
+            `;
+          }
+
+          return `
+            <div class="check-row">
+              <label class="check-label-wrap">
+                <input
+                  type="checkbox"
+                  ${item.packed ? "checked" : ""}
+                  ${!isMine && !isAdmin ? "disabled" : ""}
+                  onchange="toggleGearPacked(${catIdx}, ${itemIdx})"
+                />
+                <div>
+                  <div class="check-title ${item.packed ? "done" : ""}">${escapeHtml(item.name)}</div>
+                  <div class="check-meta">
+                    ${
+                      isOpen
+                        ? "Needs someone to bring"
+                        : isMine
+                        ? "Assigned to your household — check box when loaded in car"
+                        : `Bringing: ${escapeHtml(item.claimedBy)}`
+                    }
+                  </div>
+                </div>
+              </label>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                ${rightControls}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="card">
+          <h2>${escapeHtml(cat.title)}</h2>
+          <div>
+            ${
+              rowsHtml ||
+              `<p class="muted-text" style="padding: 8px 0; font-size: 13px;">No items in this filter.</p>`
+            }
+          </div>
+
+          <div class="add-potluck-form">
+            <div class="add-potluck-row">
+              <input
+                type="text"
+                id="new-gear-input-${catIdx}"
+                placeholder="Add game, cooler, folding table, sleeping pad..."
+              />
+            </div>
+            <div class="meal-actions-row" style="margin-top: 2px;">
+              <button type="button" class="btn-small primary" onclick="addGearItem(${catIdx}, true)">
+                + I'm Bringing This (${escapeHtml(myShort)})
+              </button>
+              <button type="button" class="btn-small" onclick="addGearItem(${catIdx}, false)">
+                + Request as Needed
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  // Personal Household Packing List
+  document.getElementById("personal-packing-heading").textContent =
+    `🧳 ${household.shortName}'s Personal Packing List`;
+
+  const personalItems = hLists.personalPacking || [];
+  const personalContainer = document.getElementById("personal-packing-list");
+  if (personalItems.length === 0) {
+    personalContainer.innerHTML = `<p class="muted-text" style="padding: 6px 0; font-size: 13px;">Add your family's suitcases, kid gear, or chargers below.</p>`;
+  } else {
+    personalContainer.innerHTML = personalItems
+      .map(
+        (item) => `
+          <div class="check-row">
+            <label class="check-label-wrap">
+              <input
+                type="checkbox"
+                ${item.checked ? "checked" : ""}
+                onchange="togglePersonalPackItem('${item.id}')"
+              />
+              <span class="check-title ${item.checked ? "done" : ""}">${escapeHtml(item.text)}</span>
+            </label>
+            <button type="button" class="btn-small" onclick="deletePersonalPackItem('${item.id}')">✕</button>
+          </div>
+        `
+      )
+      .join("");
+  }
+}
+
+function claimGearItem(catIdx, itemIdx) {
+  const ev = getActiveEvent();
+  const item = ev.packingCategories?.[catIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  item.claimedBy = getCurrentHousehold().shortName;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderListsTab();
+}
+
+function releaseGearItem(catIdx, itemIdx) {
+  const ev = getActiveEvent();
+  const item = ev.packingCategories?.[catIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  item.claimedBy = "";
+  item.packed = false;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderListsTab();
+}
+
+function toggleGearPacked(catIdx, itemIdx) {
+  const ev = getActiveEvent();
+  const item = ev.packingCategories?.[catIdx]?.items?.[itemIdx];
+  if (!item) return;
+
+  if (!item.claimedBy) {
+    item.claimedBy = getCurrentHousehold().shortName;
+  }
+  item.packed = !item.packed;
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderListsTab();
+}
+
+function addGearItem(catIdx, claimImmediately) {
+  const ev = getActiveEvent();
+  const cat = ev.packingCategories?.[catIdx];
+  const input = document.getElementById(`new-gear-input-${catIdx}`);
+  if (!cat || !input) return;
+
+  const name = input.value.trim();
+  if (!name) {
+    alert("Enter a game or gear item name first.");
+    return;
+  }
+
+  cat.items.push({
+    id: "gear_" + Date.now(),
+    name,
+    claimedBy: claimImmediately ? getCurrentHousehold().shortName : "",
+    packed: false
+  });
+
+  if (packingFilter === "open" && claimImmediately) packingFilter = "all";
+
+  saveEventsData();
+  renderHouseholdCommitments();
+  renderListsTab();
+}
+
+function addPersonalPackItem() {
+  const input = document.getElementById("new-personal-pack-input");
+  const text = input.value.trim();
+  if (!text) {
+    alert("Enter a personal packing item first.");
+    return;
+  }
+
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.personalPacking.push({
+    id: "pp_" + Date.now(),
+    text,
+    checked: false
+  });
+
+  input.value = "";
+  saveEventsData();
+  renderListsTab();
+}
+
+function togglePersonalPackItem(itemId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  const item = hLists.personalPacking.find((i) => i.id === itemId);
+  if (!item) return;
+
+  item.checked = !item.checked;
+  saveEventsData();
+  renderListsTab();
+}
+
+function deletePersonalPackItem(itemId) {
+  const ev = getActiveEvent();
+  const hLists = getHouseholdListState(ev, getCurrentHousehold().id);
+  hLists.personalPacking = hLists.personalPacking.filter((i) => i.id !== itemId);
+  saveEventsData();
+  renderListsTab();
+}
+
 // ===== EVENT SETUP MODAL & CLONING LOGIC =====
 function openEventSetupModal(mode = "edit") {
   setupMode = mode;
@@ -1765,6 +2378,14 @@ function saveEventFromModal() {
       });
     });
 
+    const clonedPacking = JSON.parse(JSON.stringify(sourceEv.packingCategories || []));
+    clonedPacking.forEach((cat) => {
+      (cat.items || []).forEach((item) => {
+        item.claimedBy = "";
+        item.packed = false;
+      });
+    });
+
     const clonedIdeas = JSON.parse(JSON.stringify(sourceEv.ideasBoard || [])).map(
       (idea) => ({ ...idea, votes: [] })
     );
@@ -1773,7 +2394,9 @@ function saveEventFromModal() {
       id: "evt-" + Date.now(),
       ...commonFields,
       communalLists: clonedCommunal,
-      ideasBoard: clonedIdeas
+      packingCategories: clonedPacking,
+      ideasBoard: clonedIdeas,
+      householdLists: {}
     };
     ensureEventLogisticsFields(newEvent);
     events.push(newEvent);
@@ -1782,7 +2405,8 @@ function saveEventFromModal() {
     const newEvent = {
       id: "evt-" + Date.now(),
       ...commonFields,
-      communalLists: []
+      communalLists: [],
+      householdLists: {}
     };
     ensureEventLogisticsFields(newEvent);
     events.push(newEvent);
@@ -1790,6 +2414,7 @@ function saveEventFromModal() {
   }
 
   openMealEditorKey = null;
+  openIngredientDishKey = null;
   saveEventsData();
   localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
   renderActiveEvent();
@@ -2060,6 +2685,7 @@ function setupEventModalListeners() {
     activeEventId = e.target.value;
     localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
     openMealEditorKey = null;
+    openIngredientDishKey = null;
     selectedMealDay = "all";
     selectedItineraryDay = "all";
     openTravelEditorHouseholdId = null;

@@ -1107,3 +1107,94 @@ header p {
   border-color: var(--primary);
   color: #fff;
 }
+
+/* ===== MILESTONE 4C: SMART GROCERY & PACKING LISTS ===== */
+.lists-subnav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.lists-subpanel {
+  display: none;
+}
+
+.lists-subpanel.active {
+  display: block;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.check-row:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.check-label-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  cursor: pointer;
+}
+
+.check-label-wrap input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.check-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.check-title.done {
+  text-decoration: line-through;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.check-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.ingredients-nest {
+  margin: 6px 0 4px 28px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+
+.ingredient-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.packed-pill {
+  background: #ecfdf3;
+  color: #027a48;
+  border: 1px solid #abefc6;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
