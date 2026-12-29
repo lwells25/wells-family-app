@@ -23,7 +23,9 @@ const ICONS = {
   close: `<svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
   up: `<svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`,
   down: `<svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
-  chevron: `<svg class="accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`
+  chevron: `<svg class="accordion-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  pin: `<svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  mapPin: `<svg class="inline-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`
 };
 
 const THEME_WATERMARKS = {
@@ -60,11 +62,14 @@ let itinerarySubview = "schedule";
 let selectedItineraryDay = "all";
 let openTravelEditorHouseholdId = null;
 let openAddActivityDay = null;
+let openEditActivityKey = null;
 let openScheduleIdeaId = null;
 
 let listsSubview = "grocery";
 let packingFilter = "all";
 let openIngredientDishKey = null;
+let openGearAccordions = {};
+let openGearSubItemKey = null;
 
 function escapeHtml(str) {
   return String(str || "")
@@ -81,10 +86,48 @@ function formatFamilyTitle(rawName) {
   const base = String(rawName || "Wells").split("(")[0].trim();
   return base.toLowerCase().endsWith("family") ? base : `${base} Family`;
 }
+const BADGE_COLOR_PALETTE = [
+  "#c98a2c", "#10b981", "#3b82f6", "#8b5cf6",
+  "#06b6d4", "#e11d48", "#f97316", "#64748b"
+];
+
+function inferDefaultBadge(h, idx) {
+  const s = `${h.name || ""} ${h.shortName || ""}`.toLowerCase();
+  if (s.includes("lance") || s.includes("original")) return { badge: "OG", color: "#c98a2c" };
+  if (s.includes("steck") || s.includes("kenley")) return { badge: "STCK", color: "#10b981" };
+  if (s.includes("anderson") || s.includes("lacey")) return { badge: "AND", color: "#3b82f6" };
+  if (s.includes("landon") || s.includes("tall") || s.includes("huge")) return { badge: "TALL", color: "#8b5cf6" };
+  if (s.includes("peterson") || s.includes("loni")) return { badge: "PETE", color: "#06b6d4" };
+  if (s.includes("luke") || s.includes("josie")) return { badge: "LUKE", color: "#e11d48" };
+  if (s.includes("allen") || s.includes("larissa")) return { badge: "ALLN", color: "#f97316" };
+  const fallback = String(h.name || "WF").replace(/[^a-zA-Z]/g, "").slice(0, 4).toUpperCase() || "WF";
+  return { badge: fallback, color: BADGE_COLOR_PALETTE[idx % BADGE_COLOR_PALETTE.length] };
+}
+
+function ensureHouseholdBadgeFields() {
+  households.forEach((h, idx) => {
+    const def = inferDefaultBadge(h, idx);
+    if (!h.badge) h.badge = def.badge;
+    if (!h.badgeColor) h.badgeColor = def.color;
+  });
+}
+
 function getHouseholdInitials(h) {
   if (!h) return "WF";
-  const parts = h.shortName.split("/");
-  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : h.name.slice(0, 2).toUpperCase();
+  if (!h.badge) ensureHouseholdBadgeFields();
+  return h.badge || "WF";
+}
+
+function getHouseholdByShortName(shortName) {
+  return households.find((h) => h.shortName === shortName) || null;
+}
+
+function renderChefPillHtml(shortName, isMine = false) {
+  if (!shortName) return `<span class="chef-pill">Open</span>`;
+  const hh = getHouseholdByShortName(shortName);
+  const dot = hh ? `<span class="hh-dot" style="background:${escapeHtml(hh.badgeColor)};"></span>` : "";
+  const label = hh ? `${hh.badge} · ${shortName}` : shortName;
+  return `<span class="chef-pill ${isMine ? "mine" : ""}">${dot}<span>${escapeHtml(label)}</span></span>`;
 }
 function parseLocalDate(dateStr) {
   const [y, m, d] = String(dateStr || "2026-01-01").split("-").map(Number);
@@ -185,45 +228,147 @@ function positionTooltip(btnEl) {
   portal.style.top = `${top}px`;
 }
 
-// ===== SWIPE-TO-DELETE HELPER =====
-function bindSwipeToDelete(el, onDelete) {
-  let startX = 0, currentX = 0, tracking = false;
-  el.addEventListener("touchstart", (e) => {
-    startX = e.touches[0].clientX;
-    currentX = 0;
-    tracking = true;
-    el.classList.add("dragging");
-  }, { passive: true });
-  el.addEventListener("touchmove", (e) => {
-    if (!tracking) return;
-    currentX = Math.min(0, e.touches[0].clientX - startX);
-    el.style.transform = `translateX(${currentX}px)`;
-  }, { passive: true });
-  el.addEventListener("touchend", () => {
-    if (!tracking) return;
-    tracking = false;
-    el.classList.remove("dragging");
-    if (currentX < -130) {
-      el.style.transform = "translateX(-100%)";
-      setTimeout(onDelete, 140);
-    } else if (currentX < -55) {
-      el.style.transform = "translateX(-76px)";
-    } else {
-      el.style.transform = "";
+// ===== SWIPE-TO-DELETE & UNDO TOAST HELPER =====
+let pendingUndoAction = null;
+let undoToastTimer = null;
+let suppressNextSwipeClick = false;
+
+function showUndoToast(label, restoreFn) {
+  pendingUndoAction = restoreFn;
+  const toast = document.getElementById("undo-toast");
+  const msg = document.getElementById("undo-toast-msg");
+  if (!toast || !msg) return;
+  msg.textContent = `Removed "${label}"`;
+  toast.classList.add("open");
+  clearTimeout(undoToastTimer);
+  undoToastTimer = setTimeout(() => {
+    toast.classList.remove("open");
+    pendingUndoAction = null;
+  }, 6000);
+}
+
+function undoLastDelete() {
+  if (typeof pendingUndoAction === "function") {
+    const fn = pendingUndoAction;
+    pendingUndoAction = null;
+    clearTimeout(undoToastTimer);
+    document.getElementById("undo-toast")?.classList.remove("open");
+    fn();
+  }
+}
+
+function closeOpenSwipes(exceptEl = null) {
+  document.querySelectorAll(".swipe-fg").forEach((fg) => {
+    if (fg !== exceptEl && fg.dataset.openSwipe === "1") {
+      fg.style.transform = "";
+      fg.dataset.openSwipe = "0";
     }
   });
 }
+
+function triggerSwipeRowDelete(el) {
+  const kind = el.dataset.swipeKind;
+  if (kind === "potluck") deletePotluckItem(Number(el.dataset.listIdx), Number(el.dataset.itemIdx));
+  else if (kind === "grocery") deleteCustomGroceryItem(el.dataset.id);
+  else if (kind === "ingredient") delIng(el.dataset.dishKey, el.dataset.id);
+  else if (kind === "gear") deleteGearItem(Number(el.dataset.catIdx), Number(el.dataset.itemIdx));
+  else if (kind === "gearsub") delGearSubItem(el.dataset.gearKey, el.dataset.id);
+  else if (kind === "pack") deletePersonalPackItem(el.dataset.id);
+  else if (kind === "idea") deleteIdea(el.dataset.id);
+  else if (kind === "activity") deleteItineraryActivity(Number(el.dataset.dayIdx), Number(el.dataset.actIdx));
+}
+
+function bindSwipeToDelete(el) {
+  let startX = 0, startY = 0, currentX = 0, baseOffset = 0;
+  let tracking = false, lockedAxis = null;
+
+  const begin = (x, y) => {
+    closeOpenSwipes(el);
+    startX = x;
+    startY = y;
+    baseOffset = el.dataset.openSwipe === "1" ? -78 : 0;
+    currentX = baseOffset;
+    tracking = true;
+    lockedAxis = null;
+  };
+
+  const move = (x, y, ev) => {
+    if (!tracking) return;
+    const dx = x - startX;
+    const dy = y - startY;
+    if (!lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      lockedAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (lockedAxis === "x") el.classList.add("dragging");
+    }
+    if (lockedAxis !== "x") return;
+    if (ev && ev.cancelable) ev.preventDefault();
+    currentX = Math.min(0, baseOffset + dx);
+    el.style.transform = `translateX(${currentX}px)`;
+  };
+
+  const finish = () => {
+    if (!tracking) return;
+    tracking = false;
+    el.classList.remove("dragging");
+    if (lockedAxis !== "x") return;
+    suppressNextSwipeClick = true;
+    setTimeout(() => { suppressNextSwipeClick = false; }, 140);
+
+    if (currentX < -115) {
+      el.style.transform = "translateX(-100%)";
+      el.dataset.openSwipe = "0";
+      setTimeout(() => triggerSwipeRowDelete(el), 130);
+    } else if (currentX < -46) {
+      el.style.transform = "translateX(-78px)";
+      el.dataset.openSwipe = "1";
+    } else {
+      el.style.transform = "";
+      el.dataset.openSwipe = "0";
+    }
+  };
+
+  el.addEventListener("touchstart", (e) => begin(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+  el.addEventListener("touchmove", (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
+  el.addEventListener("touchend", finish);
+  el.addEventListener("touchcancel", finish);
+
+  el.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest("button, select, input[type='text']")) return;
+    begin(e.clientX, e.clientY);
+    const onMove = (me) => move(me.clientX, me.clientY, me);
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      finish();
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+
+  el.addEventListener("click", (e) => {
+    if (suppressNextSwipeClick) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  const bg = el.parentElement?.querySelector(".swipe-bg");
+  if (bg && !bg.dataset.boundBg) {
+    bg.dataset.boundBg = "1";
+    bg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.style.transform = "translateX(-100%)";
+      setTimeout(() => triggerSwipeRowDelete(el), 120);
+    });
+  }
+}
+
 function attachSwipeHandlers() {
   document.querySelectorAll(".swipe-fg[data-swipe-kind]").forEach((el) => {
     if (el.dataset.bound) return;
     el.dataset.bound = "1";
-    const kind = el.dataset.swipeKind;
-    bindSwipeToDelete(el, () => {
-      if (kind === "grocery") deleteCustomGroceryItem(el.dataset.id);
-      else if (kind === "pack") deletePersonalPackItem(el.dataset.id);
-      else if (kind === "idea") deleteIdea(el.dataset.id);
-      else if (kind === "activity") deleteItineraryActivity(Number(el.dataset.dayIdx), Number(el.dataset.actIdx));
-    });
+    bindSwipeToDelete(el);
   });
 }
 
@@ -286,6 +431,12 @@ function ensureEventLogisticsFields(ev) {
     ev.itineraryDays = dates.map((d) => ({ date: d, items: [] }));
     touched = true;
   }
+  ev.itineraryDays.forEach((d) => {
+    (d.items || []).forEach((act) => {
+      if (act.important === undefined) act.important = false;
+      if (act.address === undefined) act.address = "";
+    });
+  });
   if (!ev.travelPlans) { ev.travelPlans = {}; touched = true; }
   households.forEach((h) => {
     if (!ev.travelPlans[h.id]) {
@@ -321,25 +472,40 @@ function getCurrentHousehold() { return households.find((h) => h.name === select
 function getHouseholdListState(ev, id) { ensureEventLogisticsFields(ev); return ev.householdLists[id]; }
 
 function getAttendanceStats(ev, specificDate = null) {
-  const active = households.filter((h) => {
+  const activeHouseholds = [];
+  const inactiveHouseholds = [];
+  households.forEach((h) => {
     const p = ev.travelPlans?.[h.id];
-    if (!p) return true;
-    if (p.attending === false) return false;
-    if (specificDate && specificDate !== "all") return specificDate >= p.arrivalDate && specificDate <= p.departureDate;
-    return true;
+    let here = true;
+    if (p) {
+      if (p.attending === false) here = false;
+      else if (specificDate && specificDate !== "all") {
+        here = specificDate >= p.arrivalDate && specificDate <= p.departureDate;
+      }
+    }
+    if (here) activeHouseholds.push(h);
+    else inactiveHouseholds.push(h);
   });
-  const members = active.flatMap((h) => h.members.map((m) => ({ ...m, age: calculateAge(m.birthdate) })));
+
+  const members = activeHouseholds.flatMap((h) => h.members.map((m) => ({ ...m, age: calculateAge(m.birthdate) })));
   const adults = members.filter((m) => m.age >= 18).length;
   const kids = members.filter((m) => m.age >= 3 && m.age < 18).length;
   const toddlers = members.filter((m) => m.age < 3).length;
   return {
-    householdCount: active.length, total: members.length, adults, kids, toddlers,
-    adultEquiv: Math.round((adults + kids * 0.7 + toddlers * 0.25) * 10) / 10, members
+    householdCount: activeHouseholds.length,
+    activeHouseholds,
+    inactiveHouseholds,
+    total: members.length,
+    adults,
+    kids,
+    toddlers,
+    adultEquiv: Math.round((adults + kids * 0.7 + toddlers * 0.25) * 10) / 10,
+    members
   };
 }
 
 // ===== NAVIGATION & DROPDOWNS =====
-function navigateToView(tabKey, setupArg = null) {
+function navigateToView(tabKey, setupArg = null, skipScrollTop = false) {
   currentTab = tabKey;
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabKey}`));
   document.querySelectorAll(".bottom-nav .nav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === tabKey));
@@ -351,7 +517,7 @@ function navigateToView(tabKey, setupArg = null) {
   if (tabKey === "admin") renderAdminControlsTab();
 
   closeAllDropdowns();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (!skipScrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function closeAllDropdowns() {
   document.getElementById("profile-dropdown")?.classList.remove("open");
@@ -359,16 +525,74 @@ function closeAllDropdowns() {
   document.getElementById("tooltip-portal")?.classList.remove("open");
 }
 
+function flashElement(getterFn) {
+  setTimeout(() => {
+    const el = typeof getterFn === "function" ? getterFn() : getterFn;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("flash-target");
+    void el.offsetWidth;
+    el.classList.add("flash-target");
+  }, 60);
+}
+
+function jumpToCommitment(kind, a = "", b = 0, c = 0) {
+  if (kind === "travel") {
+    itinerarySubview = "travel";
+    renderItineraryTab();
+    navigateToView("itinerary", null, true);
+    flashElement(() => document.querySelector("#itin-arrivals-list .travel-card.mine"));
+  } else if (kind === "meal") {
+    selectedMealDay = a;
+    renderMealsTab();
+    navigateToView("meals", null, true);
+    flashElement(() => document.querySelectorAll("#meals-daily-list .meal-slot-row")[b]);
+  } else if (kind === "potluck") {
+    potluckFilter = "all";
+    openPotluckAccordions[a] = true;
+    renderMealsTab();
+    navigateToView("meals", null, true);
+    flashElement(() => {
+      const card = document.querySelectorAll("#meals-communal-lists .accordion-card")[b];
+      return (card && card.querySelectorAll(".potluck-item-row")[c]) || card;
+    });
+  } else if (kind === "gear") {
+    listsSubview = "packing";
+    packingFilter = "all";
+    if (a) openGearAccordions[a] = true;
+    renderListsTab();
+    navigateToView("lists", null, true);
+    flashElement(() => {
+      const card = document.querySelectorAll("#shared-packing-categories .accordion-card")[b];
+      return (card && card.querySelectorAll(".potluck-item-row")[c]) || card;
+    });
+  } else if (kind === "schedule") {
+    itinerarySubview = "schedule";
+    selectedItineraryDay = a || "all";
+    renderItineraryTab();
+    navigateToView("itinerary", null, true);
+    flashElement(() => document.getElementById(`act-row-${b}`));
+  }
+}
+
 function renderProfileDropdown() {
+  ensureHouseholdBadgeFields();
   const my = getCurrentHousehold();
-  document.getElementById("profile-menu-btn").textContent = getHouseholdInitials(my);
+  const btn = document.getElementById("profile-menu-btn");
+  btn.textContent = my.badge;
+  btn.style.background = my.badgeColor;
+
   const isAdmin = my.role === "Admin";
-  document.getElementById("admin-menu-items").style.display = isAdmin ? "block" : "none";
-  if (!isAdmin && ["setup", "events", "admin"].includes(currentTab)) navigateToView("home");
+  const adminItem = document.getElementById("menu-admin-item");
+  if (adminItem) adminItem.style.display = isAdmin ? "flex" : "none";
+  if (!isAdmin && currentTab === "admin") navigateToView("home");
 
   document.getElementById("profile-dropdown-list").innerHTML = households.map((h) => `
     <button type="button" class="dropdown-item ${h.id === my.id ? "active" : ""}" onclick="selectHouseholdProfile('${escapeHtml(h.name)}')">
-      <span class="dropdown-item-left"><span class="status-dot"></span><span>${escapeHtml(formatFamilyTitle(h.name))}</span></span>
+      <span class="dropdown-item-left">
+        <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
+        <span>${escapeHtml(formatFamilyTitle(h.name))}</span>
+      </span>
       <span class="muted-text" style="font-size:11px;">${escapeHtml(h.shortName)}</span>
     </button>
   `).join("");
@@ -389,7 +613,53 @@ function renderEventSwitcher() {
     .map((ev) => `<option value="${ev.id}" ${ev.id === activeEventId ? "selected" : ""}>${escapeHtml(ev.title)}</option>`)
     .join("");
 }
+function renderHomeImportantHighlights(ev, attending) {
+  const container = document.getElementById("home-important-section");
+  if (!container) return;
+  if (!attending) {
+    container.innerHTML = "";
+    return;
+  }
+  const highlights = [];
+  (ev.itineraryDays || []).forEach((day, dIdx) => {
+    (day.items || []).forEach((act, aIdx) => {
+      if (act.important) highlights.push({ date: day.date, act, rowKey: act.id || `${dIdx}-${aIdx}` });
+    });
+  });
 
+  if (!highlights.length) {
+    container.innerHTML = "";
+    return;
+  }
+
+  container.innerHTML = `<div class="important-stack">${highlights.map(({ date, act, rowKey }) => {
+    const when = [formatShortDay(date), act.time].filter(Boolean).join(" · ");
+    const sub = [act.note, act.address].filter(Boolean).join(" · ");
+    if (act.address) {
+      const mapUrl = `https://maps.google.com/?q=${encodeURIComponent(act.address)}`;
+      return `
+        <a class="important-card" href="${mapUrl}" target="_blank" rel="noopener">
+          <div>
+            <div class="important-badge">${ICONS.pin} <span>Important · ${escapeHtml(when)}</span></div>
+            <div class="important-title">${escapeHtml(cleanTitleText(act.title))}</div>
+            ${sub ? `<div class="important-sub">${escapeHtml(sub)}</div>` : ""}
+          </div>
+          <span class="important-action-pill">${ICONS.mapPin} Map</span>
+        </a>
+      `;
+    }
+    return `
+      <button type="button" class="important-card" onclick="jumpToCommitment('schedule','${date}','${escapeHtml(rowKey)}')">
+        <div>
+          <div class="important-badge">${ICONS.pin} <span>Important · ${escapeHtml(when)}</span></div>
+          <div class="important-title">${escapeHtml(cleanTitleText(act.title))}</div>
+          ${sub ? `<div class="important-sub">${escapeHtml(sub)}</div>` : ""}
+        </div>
+        <span class="important-action-pill">Schedule</span>
+      </button>
+    `;
+  }).join("")}</div>`;
+}
 function renderActiveEvent() {
   const ev = getActiveEvent();
   ensureEventLogisticsFields(ev);
@@ -415,6 +685,8 @@ function renderActiveEvent() {
   const attending = ev.travelPlans?.[my.id]?.attending !== false;
   document.getElementById("hero-rsvp-status").textContent =
     `${attending ? "Attending" : "Not Attending"} · Tap for RSVP & Calendar`;
+
+  renderHomeImportantHighlights(ev, attending);
 
   document.getElementById("location-name").textContent = ev.locationName || ev.address || "Set Location";
   document.getElementById("wifi-ssid-label").textContent = ev.wifiSsid || "Wi-Fi";
@@ -516,19 +788,104 @@ function renderHouseholdCommitments() {
   let mC = 0, pC = 0, gC = 0;
 
   const p = ev.travelPlans?.[h.id];
-  if (p) rows.push(p.attending === false ? `<span class="tag-label">RSVP</span><span class="muted-text">Not attending</span>` : `<span class="tag-label">Travel</span><strong>${formatShortDay(p.arrivalDate)} – ${formatShortDay(p.departureDate)}</strong>`);
-  (ev.mealDays || []).forEach((d) => ["breakfast", "lunch", "dinner"].forEach((k) => {
-    if (d[k]?.mode === "single" && d[k].chef === short) { mC++; rows.push(`<span class="tag-label">${k}</span><strong>${escapeHtml(d[k].dish || "Assigned")}</strong> <span class="muted-text">· ${formatShortDay(d.date)}</span>`); }
+  if (p) {
+    rows.push({
+      html: p.attending === false
+        ? `<span class="tag-label">RSVP</span><span class="muted-text">Not attending</span>`
+        : `<span class="tag-label">Travel</span><strong>${formatShortDay(p.arrivalDate)} – ${formatShortDay(p.departureDate)}</strong>`,
+      onclick: `jumpToCommitment('travel')`
+    });
+  }
+
+  (ev.mealDays || []).forEach((d) => ["breakfast", "lunch", "dinner"].forEach((k, slotIdx) => {
+    if (d[k]?.mode === "single" && d[k].chef === short) {
+      mC++;
+      rows.push({
+        html: `<span class="tag-label">${k}</span><strong>${escapeHtml(d[k].dish || "Assigned")}</strong> <span class="muted-text">· ${formatShortDay(d.date)}</span>`,
+        onclick: `jumpToCommitment('meal','${d.date}',${slotIdx})`
+      });
+    }
   }));
-  (ev.communalLists || []).forEach((l) => l.items.forEach((i) => {
-    if (i.claimedBy === short) { pC++; rows.push(`<span class="tag-label">Potluck</span><strong>${escapeHtml(i.name)}</strong>`); }
+
+  (ev.communalLists || []).forEach((l, lIdx) => l.items.forEach((i, iIdx) => {
+    if (i.claimedBy === short) {
+      pC++;
+      rows.push({
+        html: `<span class="tag-label">Potluck</span><strong>${escapeHtml(i.name)}</strong>`,
+        onclick: `jumpToCommitment('potluck','${l.id}',${lIdx},${iIdx})`
+      });
+    }
   }));
-  (ev.packingCategories || []).forEach((c) => (c.items || []).forEach((g) => {
-    if (g.claimedBy === short) { gC++; rows.push(`<span class="tag-label">Gear</span><strong>${escapeHtml(g.name)}</strong> ${g.packed ? `<span class="packed-pill">Packed</span>` : ""}`); }
+
+  (ev.packingCategories || []).forEach((c, cIdx) => (c.items || []).forEach((g, gIdx) => {
+    if (g.claimedBy === short) {
+      gC++;
+      rows.push({
+        html: `<span class="tag-label">Gear</span><strong>${escapeHtml(g.name)}</strong> ${g.packed ? `<span class="packed-pill">Packed</span>` : ""}`,
+        onclick: `jumpToCommitment('gear','${c.id}',${cIdx},${gIdx})`
+      });
+    }
   }));
 
   document.getElementById("commitments-chips").innerHTML = `<span class="metric-chip accent">${mC} Meals</span><span class="metric-chip accent">${pC} Potluck</span><span class="metric-chip accent">${gC} Gear</span>`;
-  document.getElementById("commitments-list").innerHTML = rows.map((r) => `<div class="commitment-item" style="font-size:13px;">${r}</div>`).join("");
+  document.getElementById("commitments-list").innerHTML = rows.map((r) => `
+    <button type="button" class="commitment-btn" onclick="${r.onclick}">
+      <span>${r.html}</span>
+      <span class="commitment-chevron">›</span>
+    </button>
+  `).join("");
+}
+
+function openWhosComingModal(e, dateOverride = null) {
+  if (e && e.target && e.target.closest(".tip-btn")) return;
+  const ev = getActiveEvent();
+  const targetDay = dateOverride || selectedMealDay;
+  const stats = getAttendanceStats(ev, targetDay);
+  const dayLabel = targetDay === "all" ? "All Gathering Days" : formatShortDay(targetDay);
+
+  document.getElementById("whos-coming-title").textContent = "Who's Coming";
+  document.getElementById("whos-coming-subtitle").textContent = `${ev.title} · ${dayLabel}`;
+  document.getElementById("whos-coming-chips").innerHTML = `
+    <span class="metric-chip accent">~${stats.adultEquiv} Servings</span>
+    <span class="metric-chip">${stats.total} People</span>
+    <span class="metric-chip">${stats.householdCount} Families</span>
+  `;
+
+  const attendingHtml = stats.activeHouseholds.map((h) => {
+    const ages = h.members.map((m) => calculateAge(m.birthdate));
+    const a = ages.filter((x) => x >= 18).length;
+    const k = ages.filter((x) => x >= 3 && x < 18).length;
+    const t = ages.filter((x) => x < 3).length;
+    const srv = Math.round((a + k * 0.7 + t * 0.25) * 10) / 10;
+    const plan = ev.travelPlans?.[h.id];
+    const stay = plan ? `${formatShortDay(plan.arrivalDate)} – ${formatShortDay(plan.departureDate)}` : "";
+    return `
+      <div class="potluck-item-row">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
+          <div>
+            <div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div>
+            <div class="member-sub">${h.members.length} ppl (${a}A · ${k}K${t ? ` · ${t}T` : ""})${stay ? ` · ${stay}` : ""}</div>
+          </div>
+        </div>
+        <span class="metric-chip accent">~${srv} srv</span>
+      </div>
+    `;
+  }).join("");
+
+  const absentHtml = stats.inactiveHouseholds.length ? `
+    <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);">
+      <div class="dropdown-label" style="padding-left:0;">Not On-Site / Not Attending</div>
+      <div class="muted-text">${stats.inactiveHouseholds.map((h) => escapeHtml(formatFamilyTitle(h.name))).join(", ")}</div>
+    </div>
+  ` : "";
+
+  document.getElementById("whos-coming-list").innerHTML =
+    (attendingHtml || `<p class="muted-text">No households attending on this day.</p>`) + absentHtml;
+  document.getElementById("whos-coming-modal").classList.add("open");
+}
+function closeWhosComingModal() {
+  document.getElementById("whos-coming-modal").classList.remove("open");
 }
 
 // ===== MEALS & COLLAPSIBLE POTLUCK ACCORDIONS =====
@@ -540,6 +897,7 @@ function renderMealsTab() {
   const valid = (ev.mealDays || []).map((d) => d.date);
   if (selectedMealDay !== "all" && !valid.includes(selectedMealDay)) selectedMealDay = "all";
   renderMealsSummaryBanner(ev); renderMealsDayStrip(ev); renderDailyMealCards(ev); renderCommunalPotluckLists(ev);
+  attachSwipeHandlers();
 }
 function renderMealsSummaryBanner(ev) {
   const stats = getAttendanceStats(ev, selectedMealDay);
@@ -549,7 +907,7 @@ function renderMealsSummaryBanner(ev) {
 
   document.getElementById("meals-headcount-summary").innerHTML = `
     <div class="card-head" style="margin-bottom:8px;">
-      <h2>Portion Target</h2>
+      <h2>Portion Target <span class="muted-text" style="font-weight:600;">· Tap for Who's Coming</span></h2>
       <button type="button" class="tip-btn" data-tip-key="portions" data-tip="<strong>Serving Formula:</strong> Adult = 1.0 · Kid (3–17) = 0.7 · Under 3 = 0.25<br><strong>Dietary:</strong> GF Gluten-Free · DF Dairy-Free · NF Nut-Free · V Vegetarian">?</button>
     </div>
     <div class="chip-row">
@@ -583,7 +941,7 @@ function renderDailyMealCards(ev) {
         <div class="meal-slot-row ${isMine ? "mine" : ""}">
           <div class="meal-slot-top">
             <div><div class="meal-type-label">${labels[k]}</div><div class="meal-dish-title">${escapeHtml(slot.dish || (isOpen ? "Open Slot" : "Dish TBD"))}${renderDietBadgesHtml(slot.dietary)}</div></div>
-            <span class="chef-pill ${isMine ? "mine" : ""}">${isOpen ? "Open" : escapeHtml(slot.chef)}</span>
+            ${renderChefPillHtml(slot.chef, isMine)}
           </div>
           ${slot.note ? `<div class="portion-note-box">${escapeHtml(slot.note)}</div>` : ""}
           <div class="meal-actions-row">
@@ -595,7 +953,7 @@ function renderDailyMealCards(ev) {
         </div>
       `;
     }).join("");
-    return `<div class="card"><div class="card-head"><h2>${formatShortDay(day.date)}</h2><span class="metric-chip">${st.total} here · ~${st.adultEquiv} srv</span></div>${slots}</div>`;
+    return `<div class="card"><div class="card-head"><h2>${formatShortDay(day.date)}</h2><span class="metric-chip" style="cursor:pointer;" onclick="openWhosComingModal(event,'${day.date}')">${st.total} here · ~${st.adultEquiv} srv</span></div>${slots}</div>`;
   }).join("");
 }
 function renderMealSlotEditorHtml(dayIdx, slotKey, slot, isAdmin) {
@@ -637,12 +995,26 @@ function renderCommunalPotluckLists(ev) {
       const openSlot = !item.claimedBy, mine = item.claimedBy === myShort;
       if (potluckFilter === "open" && !openSlot) return "";
       if (potluckFilter === "mine" && !mine) return "";
-      const right = openSlot
+      const claimControls = openSlot
         ? `<button type="button" class="btn-small primary" onclick="claimPotluckItem(${lIdx},${iIdx})">Claim</button>`
         : mine
-          ? `<button type="button" class="btn-small danger" onclick="releasePotluckItem(${lIdx},${iIdx})">Release</button>`
-          : `<span class="chef-pill">${escapeHtml(item.claimedBy)}</span>${isAdmin ? `<button type="button" class="btn-small icon-only" onclick="releasePotluckItem(${lIdx},${iIdx})">${ICONS.close}</button>` : ""}`;
-      return `<div class="potluck-item-row"><div style="flex:1;"><div class="potluck-item-name">${escapeHtml(item.name)}${renderDietBadgesHtml(item.dietary)}</div></div><div style="display:flex;gap:4px;">${right}</div></div>`;
+          ? `${renderChefPillHtml(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releasePotluckItem(${lIdx},${iIdx})">Release</button>`
+          : `${renderChefPillHtml(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releasePotluckItem(${lIdx},${iIdx})">Unclaim</button>` : ""}`;
+
+      return `
+        <div class="swipe-wrap">
+          <div class="swipe-bg">Delete</div>
+          <div class="swipe-fg" data-swipe-kind="potluck" data-list-idx="${lIdx}" data-item-idx="${iIdx}">
+            <div class="potluck-item-row">
+              <div style="flex:1;min-width:0;"><div class="potluck-item-name">${escapeHtml(item.name)}${renderDietBadgesHtml(item.dietary)}</div></div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                ${claimControls}
+                ${(isAdmin || openSlot || mine) ? `<button type="button" class="btn-small icon-only" title="Remove item" onclick="deletePotluckItem(${lIdx},${iIdx})">${ICONS.close}</button>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
     }).join("");
 
     return `
@@ -653,7 +1025,7 @@ function renderCommunalPotluckLists(ev) {
         </button>
         <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
         <div class="accordion-body">
-          ${rows || `<p class="muted-text" style="padding:6px 0;">No items in filter.</p>`}
+          <div>${rows || `<p class="muted-text" style="padding:6px 0;">No items in filter.</p>`}</div>
           <div class="add-potluck-form">
             <div class="add-potluck-row">
               <input type="text" id="new-item-name-${lIdx}" data-enter-action="addPotluckItem(${lIdx},true)" placeholder="Add item & press Enter..." />
@@ -670,6 +1042,21 @@ function renderCommunalPotluckLists(ev) {
 function togglePotluckAccordion(id) { openPotluckAccordions[id] = !openPotluckAccordions[id]; renderMealsTab(); }
 function claimPotluckItem(l, i) { getActiveEvent().communalLists[l].items[i].claimedBy = getCurrentHousehold().shortName; saveEventsData(); renderActiveEvent(); }
 function releasePotluckItem(l, i) { getActiveEvent().communalLists[l].items[i].claimedBy = ""; saveEventsData(); renderActiveEvent(); }
+function deletePotluckItem(lIdx, iIdx) {
+  const list = getActiveEvent().communalLists?.[lIdx];
+  if (!list || !list.items[iIdx]) return;
+  const removed = JSON.parse(JSON.stringify(list.items[iIdx]));
+  list.items.splice(iIdx, 1);
+  saveEventsData();
+  renderActiveEvent();
+  showUndoToast(removed.name, () => {
+    const target = getActiveEvent().communalLists?.[lIdx];
+    if (!target) return;
+    target.items.splice(Math.min(iIdx, target.items.length), 0, removed);
+    saveEventsData();
+    renderActiveEvent();
+  });
+}
 function toggleDraftPotluckDiet(id, t, lIdx) {
   const inp = document.getElementById(`new-item-name-${lIdx}`), val = inp?.value || "";
   const cur = newPotluckItemDietary[id] || [];
@@ -709,23 +1096,67 @@ function renderItinerarySchedule(ev) {
   document.getElementById("itin-schedule-list").innerHTML = days.map((day, dIdx) => {
     if (selectedItineraryDay !== "all" && day.date !== selectedItineraryDay) return "";
     const st = getAttendanceStats(ev, day.date), adding = openAddActivityDay === day.date;
-    const rows = (day.items || []).map((act, aIdx) => `
-      <div class="swipe-wrap">
-        <div class="swipe-bg">Delete</div>
-        <div class="swipe-fg" data-swipe-kind="activity" data-day-idx="${dIdx}" data-act-idx="${aIdx}">
-          <div class="activity-row">
-            ${act.time ? `<span class="activity-time">${escapeHtml(act.time)}</span>` : ""}
-            <div class="activity-body"><div class="activity-title">${escapeHtml(cleanTitleText(act.title))}</div>${act.note ? `<div class="activity-note">${escapeHtml(act.note)}</div>` : ""}</div>
-            ${isAdmin ? `<button type="button" class="btn-small icon-only" onclick="deleteItineraryActivity(${dIdx},${aIdx})">${ICONS.close}</button>` : ""}
+    const rows = (day.items || []).map((act, aIdx) => {
+      const editKey = `${dIdx}-${aIdx}`;
+      const rowKey = act.id || editKey;
+      const isEditing = openEditActivityKey === editKey;
+      const mapChip = act.address
+        ? `<a class="map-link-chip" href="https://maps.google.com/?q=${encodeURIComponent(act.address)}" target="_blank" rel="noopener">${ICONS.mapPin} ${escapeHtml(act.address)}</a>`
+        : "";
+
+      return `
+        <div class="swipe-wrap" id="act-row-${escapeHtml(rowKey)}">
+          <div class="swipe-bg">Delete</div>
+          <div class="swipe-fg" data-swipe-kind="activity" data-day-idx="${dIdx}" data-act-idx="${aIdx}">
+            <div class="activity-row">
+              ${act.time ? `<span class="activity-time">${escapeHtml(act.time)}</span>` : ""}
+              <div class="activity-body">
+                <div class="activity-title">
+                  ${escapeHtml(cleanTitleText(act.title))}
+                  ${act.important ? `<span class="important-flag-pill">Important</span>` : ""}
+                </div>
+                ${act.note ? `<div class="activity-note">${escapeHtml(act.note)}</div>` : ""}
+                ${mapChip}
+              </div>
+              ${isAdmin ? `
+                <div style="display:flex;gap:4px;">
+                  <button type="button" class="btn-small icon-only" title="Edit activity" onclick="openEditActivityKey=openEditActivityKey==='${editKey}'?null:'${editKey}';renderItineraryTab();">${ICONS.edit}</button>
+                  <button type="button" class="btn-small icon-only" title="Delete activity" onclick="deleteItineraryActivity(${dIdx},${aIdx})">${ICONS.close}</button>
+                </div>
+              ` : ""}
+            </div>
+            ${isEditing ? `
+              <div class="inline-add-box" style="margin-bottom:10px;">
+                <div class="inline-add-row">
+                  <input type="text" id="edit-act-time-${editKey}" value="${escapeHtml(act.time || "")}" placeholder="Time" style="max-width:110px;" />
+                  <input type="text" id="edit-act-title-${editKey}" value="${escapeHtml(act.title || "")}" placeholder="Activity..." />
+                </div>
+                <input type="text" id="edit-act-note-${editKey}" value="${escapeHtml(act.note || "")}" placeholder="Optional note..." />
+                <input type="text" id="edit-act-addr-${editKey}" value="${escapeHtml(act.address || "")}" placeholder="Map address or place (optional)..." />
+                <label class="check-label-wrap" style="align-items:center;">
+                  <input type="checkbox" id="edit-act-imp-${editKey}" ${act.important ? "checked" : ""} />
+                  <span style="font-size:12px;font-weight:700;">Mark as Important (show on Home page)</span>
+                </label>
+                <div class="meal-actions-row">
+                  <button type="button" class="btn-small primary" onclick="saveEditedActivity(${dIdx},${aIdx})">Save</button>
+                  <button type="button" class="btn-small" onclick="openEditActivityKey=null;renderItineraryTab();">Cancel</button>
+                </div>
+              </div>
+            ` : ""}
           </div>
         </div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
 
     const addBox = isAdmin ? (adding ? `
       <div class="inline-add-box">
         <div class="inline-add-row"><input type="text" id="new-act-time-${dIdx}" placeholder="Time" style="max-width:110px;" /><input type="text" id="new-act-title-${dIdx}" data-enter-action="addItineraryActivity(${dIdx})" placeholder="Activity..." /></div>
         <input type="text" id="new-act-note-${dIdx}" placeholder="Optional note..." />
+        <input type="text" id="new-act-addr-${dIdx}" placeholder="Map address or place (optional)..." />
+        <label class="check-label-wrap" style="align-items:center;">
+          <input type="checkbox" id="new-act-imp-${dIdx}" />
+          <span style="font-size:12px;font-weight:700;">Mark as Important (show on Home page)</span>
+        </label>
         <div class="meal-actions-row"><button type="button" class="btn-small primary" onclick="addItineraryActivity(${dIdx})">Save</button><button type="button" class="btn-small" onclick="openAddActivityDay=null;renderItineraryTab();">Cancel</button></div>
       </div>
     ` : `<button type="button" class="add-member-toggle" onclick="openAddActivityDay='${day.date}';renderItineraryTab();">Add Activity</button>`) : "";
@@ -736,11 +1167,46 @@ function renderItinerarySchedule(ev) {
 function addItineraryActivity(dIdx) {
   const day = getActiveEvent().itineraryDays?.[dIdx], title = document.getElementById(`new-act-title-${dIdx}`)?.value.trim();
   if (!day || !title) return;
-  day.items.push({ id: "it-" + Date.now(), time: document.getElementById(`new-act-time-${dIdx}`)?.value.trim() || "", title, note: document.getElementById(`new-act-note-${dIdx}`)?.value.trim() || "" });
-  saveEventsData(); renderItineraryTab();
+  day.items.push({
+    id: "it-" + Date.now(),
+    time: document.getElementById(`new-act-time-${dIdx}`)?.value.trim() || "",
+    title,
+    note: document.getElementById(`new-act-note-${dIdx}`)?.value.trim() || "",
+    address: document.getElementById(`new-act-addr-${dIdx}`)?.value.trim() || "",
+    important: Boolean(document.getElementById(`new-act-imp-${dIdx}`)?.checked)
+  });
+  saveEventsData(); renderActiveEvent();
   document.getElementById(`new-act-title-${dIdx}`)?.focus();
 }
-function deleteItineraryActivity(dIdx, aIdx) { getActiveEvent().itineraryDays?.[dIdx]?.items.splice(aIdx, 1); saveEventsData(); renderItineraryTab(); }
+function saveEditedActivity(dIdx, aIdx) {
+  const editKey = `${dIdx}-${aIdx}`;
+  const act = getActiveEvent().itineraryDays?.[dIdx]?.items?.[aIdx];
+  const title = document.getElementById(`edit-act-title-${editKey}`)?.value.trim();
+  if (!act || !title) return;
+  act.time = document.getElementById(`edit-act-time-${editKey}`)?.value.trim() || "";
+  act.title = title;
+  act.note = document.getElementById(`edit-act-note-${editKey}`)?.value.trim() || "";
+  act.address = document.getElementById(`edit-act-addr-${editKey}`)?.value.trim() || "";
+  act.important = Boolean(document.getElementById(`edit-act-imp-${editKey}`)?.checked);
+  openEditActivityKey = null;
+  saveEventsData();
+  renderActiveEvent();
+}
+function deleteItineraryActivity(dIdx, aIdx) {
+  const items = getActiveEvent().itineraryDays?.[dIdx]?.items;
+  if (!items || !items[aIdx]) return;
+  const removed = JSON.parse(JSON.stringify(items[aIdx]));
+  items.splice(aIdx, 1);
+  saveEventsData();
+  renderActiveEvent();
+  showUndoToast(cleanTitleText(removed.title), () => {
+    const target = getActiveEvent().itineraryDays?.[dIdx]?.items;
+    if (!target) return;
+    target.splice(Math.min(aIdx, target.length), 0, removed);
+    saveEventsData();
+    renderActiveEvent();
+  });
+}
 
 function renderIdeasBoard(ev) {
   const my = getCurrentHousehold(), myShort = my.shortName, isAdmin = my.role === "Admin";
@@ -797,7 +1263,19 @@ function promoteIdeaToSchedule(id) {
   day.items.push({ id: "it-" + Date.now(), time: document.getElementById(`sched-idea-time-${id}`).value.trim(), title: cleanTitleText(idea.text), note: `Idea from ${idea.addedBy}` });
   openScheduleIdeaId = null; itinerarySubview = "schedule"; selectedItineraryDay = dateVal; saveEventsData(); renderItineraryTab();
 }
-function deleteIdea(id) { const ev = getActiveEvent(); ev.ideasBoard = ev.ideasBoard.filter((i) => i.id !== id); saveEventsData(); renderItineraryTab(); }
+function deleteIdea(id) {
+  const ev = getActiveEvent();
+  const idx = (ev.ideasBoard || []).findIndex((i) => i.id === id);
+  if (idx === -1) return;
+  const removed = JSON.parse(JSON.stringify(ev.ideasBoard[idx]));
+  ev.ideasBoard.splice(idx, 1);
+  saveEventsData(); renderItineraryTab();
+  showUndoToast(cleanTitleText(removed.text), () => {
+    const cur = getActiveEvent();
+    cur.ideasBoard.splice(Math.min(idx, cur.ideasBoard.length), 0, removed);
+    saveEventsData(); renderItineraryTab();
+  });
+}
 
 function renderArrivalsSection(ev) {
   const my = getCurrentHousehold(), isAdmin = my.role === "Admin", dates = buildDateList(ev.startDate, ev.endDate);
@@ -869,20 +1347,30 @@ function collectClaimedFoodItems(ev, short) {
 }
 function renderSmartGrocerySection(ev) {
   const h = getCurrentHousehold(), hLists = getHouseholdListState(ev, h.id), claimed = collectClaimedFoodItems(ev, h.shortName);
-  document.getElementById("grocery-claimed-heading").textContent = `${h.shortName} Menu Items`;
+  document.getElementById("grocery-claimed-heading").textContent = `${h.badge} · ${h.shortName} Menu Items`;
   let total = 0, done = 0;
 
   document.getElementById("grocery-claimed-list").innerHTML = claimed.length ? claimed.map((dish) => {
     const topChk = Boolean(hLists.checkedAutoKeys[dish.key]), ings = hLists.dishIngredients[dish.key] || [], adding = openIngredientDishKey === dish.key;
     total += 1 + ings.length; if (topChk) done++; done += ings.filter((x) => x.checked).length;
     return `
-      <div class="check-row" style="flex-direction:column;align-items:stretch;">
+      <div class="check-row" style="flex-direction:column;align-items:stretch;border-top:1px solid var(--border);">
         <div style="display:flex;justify-content:space-between;gap:8px;">
           <label class="check-label-wrap"><input type="checkbox" ${topChk ? "checked" : ""} onchange="getHouseholdListState(getActiveEvent(),'${h.id}').checkedAutoKeys['${dish.key}']=!${topChk};saveEventsData();renderListsTab();" /><div><div class="check-title ${topChk ? "done" : ""}">${escapeHtml(dish.title)}</div><div class="check-meta">${escapeHtml(dish.subtitle)}</div></div></label>
           <button type="button" class="btn-small" onclick="openIngredientDishKey=openIngredientDishKey==='${dish.key}'?null:'${dish.key}';renderListsTab();">${adding ? "Done" : "Ingredients"}</button>
         </div>
-        ${ings.length ? `<div class="ingredients-nest">${ings.map((ing) => `<div class="ingredient-item"><label class="check-label-wrap"><input type="checkbox" ${ing.checked ? "checked" : ""} onchange="toggleIng('${dish.key}','${ing.id}')" /><span class="check-title ${ing.checked ? "done" : ""}" style="font-size:13px;">${escapeHtml(ing.text)}</span></label><button type="button" class="btn-small icon-only" onclick="delIng('${dish.key}','${ing.id}')">${ICONS.close}</button></div>`).join("")}</div>` : ""}
-        ${adding ? `<div class="inline-add-box" style="margin-left:28px;"><div class="inline-add-row"><input type="text" id="ing-input-${dish.key}" data-enter-action="addIng('${dish.key}')" placeholder="Ingredient & press Enter..." /><button type="button" class="btn-small primary" onclick="addIng('${dish.key}')">Add</button></div></div>` : ""}
+        ${ings.length ? `<div class="ingredients-nest">${ings.map((ing) => `
+          <div class="swipe-wrap">
+            <div class="swipe-bg">Delete</div>
+            <div class="swipe-fg" data-swipe-kind="ingredient" data-dish-key="${dish.key}" data-id="${ing.id}">
+              <div class="ingredient-item">
+                <label class="check-label-wrap"><input type="checkbox" ${ing.checked ? "checked" : ""} onchange="toggleIng('${dish.key}','${ing.id}')" /><span class="check-title ${ing.checked ? "done" : ""}" style="font-size:13px;">${escapeHtml(ing.text)}</span></label>
+                <button type="button" class="btn-small icon-only" onclick="delIng('${dish.key}','${ing.id}')">${ICONS.close}</button>
+              </div>
+            </div>
+          </div>
+        `).join("")}</div>` : ""}
+        ${adding ? `<div class="inline-add-box" style="margin-left:24px;"><div class="inline-add-row"><input type="text" id="ing-input-${dish.key}" data-enter-action="addIng('${dish.key}')" placeholder="Ingredient & press Enter..." /><button type="button" class="btn-small primary" onclick="addIng('${dish.key}')">Add</button></div></div>` : ""}
       </div>
     `;
   }).join("") : `<p class="muted-text">No claimed dishes yet.</p>`;
@@ -900,42 +1388,238 @@ function renderSmartGrocerySection(ev) {
 }
 function addIng(key) { const inp = document.getElementById(`ing-input-${key}`), text = inp?.value.trim(); if (!text) return; const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); (hLists.dishIngredients[key] = hLists.dishIngredients[key] || []).push({ id: "ing_" + Date.now(), text, checked: false }); saveEventsData(); renderListsTab(); document.getElementById(`ing-input-${key}`)?.focus(); }
 function toggleIng(key, id) { const list = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).dishIngredients[key] || []; const it = list.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
-function delIng(key, id) { const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); hLists.dishIngredients[key] = (hLists.dishIngredients[key] || []).filter((x) => x.id !== id); saveEventsData(); renderListsTab(); }
+function delIng(key, id) {
+  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const arr = hLists.dishIngredients[key] || [], idx = arr.findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const removed = JSON.parse(JSON.stringify(arr[idx]));
+  arr.splice(idx, 1); saveEventsData(); renderListsTab();
+  showUndoToast(removed.text, () => {
+    const target = getHouseholdListState(getActiveEvent(), hId).dishIngredients[key] || [];
+    target.splice(Math.min(idx, target.length), 0, removed);
+    saveEventsData(); renderListsTab();
+  });
+}
 function addCustomGroceryItem() { const inp = document.getElementById("new-custom-grocery-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).customGroceries.push({ id: "cg_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-custom-grocery-input")?.focus(); }
 function toggleCustomGroceryItem(id) { const it = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).customGroceries.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
-function deleteCustomGroceryItem(id) { const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); hLists.customGroceries = hLists.customGroceries.filter((x) => x.id !== id); saveEventsData(); renderListsTab(); }
+function deleteCustomGroceryItem(id) {
+  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const idx = hLists.customGroceries.findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const removed = JSON.parse(JSON.stringify(hLists.customGroceries[idx]));
+  hLists.customGroceries.splice(idx, 1); saveEventsData(); renderListsTab();
+  showUndoToast(removed.text, () => {
+    const target = getHouseholdListState(getActiveEvent(), hId).customGroceries;
+    target.splice(Math.min(idx, target.length), 0, removed);
+    saveEventsData(); renderListsTab();
+  });
+}
 function clearCheckedCustomGroceries() { const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); hLists.customGroceries = hLists.customGroceries.filter((x) => !x.checked); saveEventsData(); renderListsTab(); }
+
+function collectClaimedGearItems(ev, short) {
+  const out = [];
+  (ev.packingCategories || []).forEach((cat, cIdx) => {
+    (cat.items || []).forEach((item, iIdx) => {
+      if (item.claimedBy === short) {
+        out.push({
+          key: `gear_${cat.id}_${item.id}`,
+          cIdx,
+          iIdx,
+          title: item.name,
+          subtitle: cleanTitleText(cat.title),
+          packed: Boolean(item.packed)
+        });
+      }
+    });
+  });
+  return out;
+}
 
 function renderPackingAndGearSection(ev) {
   const h = getCurrentHousehold(), myShort = h.shortName, isAdmin = h.role === "Admin", hLists = getHouseholdListState(ev, h.id);
-  document.getElementById("packing-filter-pills").innerHTML = [{ key: "all", label: "All" }, { key: "mine", label: "Mine" }, { key: "open", label: "Open" }].map((f) => `<button type="button" class="day-pill ${packingFilter === f.key ? "active" : ""}" style="padding:4px 10px;" onclick="packingFilter='${f.key}';renderListsTab();">${f.label}</button>`).join("");
+  if (!hLists.gearSubItems) hLists.gearSubItems = {};
 
+  document.getElementById("packing-filter-pills").innerHTML = [
+    { key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "mine", label: "Mine" }
+  ].map((f) => `<button type="button" class="day-pill ${packingFilter === f.key ? "active" : ""}" style="padding:4px 10px;" onclick="packingFilter='${f.key}';renderListsTab();">${f.label}</button>`).join("");
+
+  // 1. Shared Event Gear Sign-Ups (matches Potluck Sign-Ups)
   document.getElementById("shared-packing-categories").innerHTML = (ev.packingCategories || []).map((cat, cIdx) => {
-    const total = (cat.items || []).length, packed = (cat.items || []).filter((i) => i.packed).length, pct = total ? Math.round((packed / total) * 100) : 0;
-    const rows = (cat.items || []).map((item, iIdx) => {
+    const isOpenAcc = Boolean(openGearAccordions[cat.id]);
+    const items = cat.items || [];
+    const claimed = items.filter((i) => i.claimedBy).length;
+    const pct = items.length ? Math.round((claimed / items.length) * 100) : 0;
+
+    const rows = items.map((item, iIdx) => {
       const openSlot = !item.claimedBy, mine = item.claimedBy === myShort;
-      if (packingFilter === "mine" && !mine) return ""; if (packingFilter === "open" && !openSlot) return "";
-      const right = openSlot ? `<button type="button" class="btn-small primary" onclick="claimGearItem(${cIdx},${iIdx})">Bring</button>` : mine ? `${item.packed ? `<span class="packed-pill">Packed</span>` : ""}<button type="button" class="btn-small danger" onclick="releaseGearItem(${cIdx},${iIdx})">Release</button>` : `${item.packed ? `<span class="packed-pill">Packed</span>` : ""}<span class="chef-pill">${escapeHtml(item.claimedBy)}</span>`;
-      return `<div class="check-row"><label class="check-label-wrap"><input type="checkbox" ${item.packed ? "checked" : ""} ${!mine && !isAdmin ? "disabled" : ""} onchange="toggleGearPacked(${cIdx},${iIdx})" /><span class="check-title ${item.packed ? "done" : ""}">${escapeHtml(item.name)}</span></label><div style="display:flex;gap:6px;">${right}</div></div>`;
+      if (packingFilter === "open" && !openSlot) return "";
+      if (packingFilter === "mine" && !mine) return "";
+
+      const packedBadge = item.packed ? `<span class="packed-pill" style="margin-left:6px;">Packed</span>` : "";
+      const claimControls = openSlot
+        ? `<button type="button" class="btn-small primary" onclick="claimGearItem(${cIdx},${iIdx})">Claim</button>`
+        : mine
+          ? `${renderChefPillHtml(item.claimedBy, true)}<button type="button" class="btn-small danger" onclick="releaseGearItem(${cIdx},${iIdx})">Release</button>`
+          : `${renderChefPillHtml(item.claimedBy, false)}${isAdmin ? `<button type="button" class="btn-small" onclick="releaseGearItem(${cIdx},${iIdx})">Unclaim</button>` : ""}`;
+
+      return `
+        <div class="swipe-wrap">
+          <div class="swipe-bg">Delete</div>
+          <div class="swipe-fg" data-swipe-kind="gear" data-cat-idx="${cIdx}" data-item-idx="${iIdx}">
+            <div class="potluck-item-row">
+              <div style="flex:1;min-width:0;"><div class="potluck-item-name">${escapeHtml(item.name)}${packedBadge}</div></div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                ${claimControls}
+                ${(isAdmin || openSlot || mine) ? `<button type="button" class="btn-small icon-only" title="Remove item" onclick="deleteGearItem(${cIdx},${iIdx})">${ICONS.close}</button>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
     }).join("");
-    return `<div class="card"><div class="card-head" style="margin-bottom:4px;"><h2>${escapeHtml(cleanTitleText(cat.title))}</h2><span class="metric-chip">${packed}/${total} packed</span></div><div class="progress-track" style="margin-bottom:10px;"><div class="progress-fill" style="width:${pct}%;"></div></div><div>${rows || `<p class="muted-text">None in filter.</p>`}</div><div class="add-potluck-form"><div class="add-potluck-row"><input type="text" id="new-gear-input-${cIdx}" data-enter-action="addGearItem(${cIdx},true)" placeholder="Add gear & press Enter..." /><button type="button" class="btn-small primary" onclick="addGearItem(${cIdx},true)">Bring</button><button type="button" class="btn-small" onclick="addGearItem(${cIdx},false)">Need</button></div></div></div>`;
+
+    return `
+      <div class="card accordion-card ${isOpenAcc ? "open" : ""}">
+        <button type="button" class="accordion-head" onclick="toggleGearAccordion('${cat.id}')">
+          <h2>${escapeHtml(cleanTitleText(cat.title))}</h2>
+          <span class="accordion-right"><span class="metric-chip">${claimed}/${items.length}</span>${ICONS.chevron}</span>
+        </button>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+        <div class="accordion-body">
+          <div>${rows || `<p class="muted-text" style="padding:6px 0;">No items in filter.</p>`}</div>
+          <div class="add-potluck-form">
+            <div class="add-potluck-row">
+              <input type="text" id="new-gear-input-${cIdx}" data-enter-action="addGearItem(${cIdx},true)" placeholder="Add gear & press Enter..." />
+              <button type="button" class="btn-small primary" onclick="addGearItem(${cIdx},true)">Claim</button>
+              <button type="button" class="btn-small" onclick="addGearItem(${cIdx},false)">Open</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   }).join("");
 
-  document.getElementById("personal-packing-heading").textContent = `${h.shortName} Personal Packing`;
+  // 2. Auto-Pulled Claimed Gear Checklist (matches Menu Items in Groceries)
+  const claimedGear = collectClaimedGearItems(ev, myShort);
+  document.getElementById("packing-claimed-heading").textContent = `${h.badge} · ${h.shortName} Claimed Gear`;
+  let total = 0, done = 0;
+
+  document.getElementById("packing-claimed-list").innerHTML = claimedGear.length ? claimedGear.map((g) => {
+    const subs = hLists.gearSubItems[g.key] || [];
+    const adding = openGearSubItemKey === g.key;
+    total += 1 + subs.length;
+    if (g.packed) done++;
+    done += subs.filter((s) => s.checked).length;
+
+    return `
+      <div class="check-row" style="flex-direction:column;align-items:stretch;border-top:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <label class="check-label-wrap">
+            <input type="checkbox" ${g.packed ? "checked" : ""} onchange="toggleGearPacked(${g.cIdx},${g.iIdx})" />
+            <div>
+              <div class="check-title ${g.packed ? "done" : ""}">${escapeHtml(g.title)}</div>
+              <div class="check-meta">${escapeHtml(g.subtitle)}</div>
+            </div>
+          </label>
+          <button type="button" class="btn-small" onclick="openGearSubItemKey=openGearSubItemKey==='${g.key}'?null:'${g.key}';renderListsTab();">${adding ? "Done" : "Sub-items"}</button>
+        </div>
+        ${subs.length ? `<div class="ingredients-nest">${subs.map((sub) => `
+          <div class="swipe-wrap">
+            <div class="swipe-bg">Delete</div>
+            <div class="swipe-fg" data-swipe-kind="gearsub" data-gear-key="${g.key}" data-id="${sub.id}">
+              <div class="ingredient-item">
+                <label class="check-label-wrap"><input type="checkbox" ${sub.checked ? "checked" : ""} onchange="toggleGearSubItem('${g.key}','${sub.id}')" /><span class="check-title ${sub.checked ? "done" : ""}" style="font-size:13px;">${escapeHtml(sub.text)}</span></label>
+                <button type="button" class="btn-small icon-only" onclick="delGearSubItem('${g.key}','${sub.id}')">${ICONS.close}</button>
+              </div>
+            </div>
+          </div>
+        `).join("")}</div>` : ""}
+        ${adding ? `<div class="inline-add-box" style="margin-left:24px;"><div class="inline-add-row"><input type="text" id="gearsub-input-${g.key}" data-enter-action="addGearSubItem('${g.key}')" placeholder="Cords, pump, pieces & press Enter..." /><button type="button" class="btn-small primary" onclick="addGearSubItem('${g.key}')">Add</button></div></div>` : ""}
+      </div>
+    `;
+  }).join("") : `<p class="muted-text">No shared gear claimed yet.</p>`;
+
+  // 3. Personal Packing + Overall Packing Progress Banner (matches Extra Groceries + Cart Progress)
+  document.getElementById("personal-packing-heading").textContent = `${h.badge} · ${h.shortName} Personal Packing`;
   const personal = hLists.personalPacking || [];
+  total += personal.length;
+  done += personal.filter((p) => p.checked).length;
+
   document.getElementById("personal-packing-list").innerHTML = personal.length ? personal.map((item) => `
     <div class="swipe-wrap"><div class="swipe-bg">Delete</div><div class="swipe-fg" data-swipe-kind="pack" data-id="${item.id}">
       <div class="check-row"><label class="check-label-wrap"><input type="checkbox" ${item.checked ? "checked" : ""} onchange="togglePersonalPackItem('${item.id}')" /><span class="check-title ${item.checked ? "done" : ""}">${escapeHtml(item.text)}</span></label><button type="button" class="btn-small icon-only" onclick="deletePersonalPackItem('${item.id}')">${ICONS.close}</button></div>
     </div></div>
   `).join("") : `<p class="muted-text">Personal list empty.</p>`;
+
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  document.getElementById("packing-progress-banner").innerHTML = `<div class="card-head" style="margin-bottom:2px;"><h2>Packing Progress</h2><span class="metric-chip accent">${done}/${total} (${pct}%)</span></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>`;
 }
+
+function toggleGearAccordion(id) { openGearAccordions[id] = !openGearAccordions[id]; renderListsTab(); }
 function claimGearItem(c, i) { getActiveEvent().packingCategories[c].items[i].claimedBy = getCurrentHousehold().shortName; saveEventsData(); renderActiveEvent(); }
 function releaseGearItem(c, i) { const it = getActiveEvent().packingCategories[c].items[i]; it.claimedBy = ""; it.packed = false; saveEventsData(); renderActiveEvent(); }
 function toggleGearPacked(c, i) { const it = getActiveEvent().packingCategories[c].items[i]; if (!it.claimedBy) it.claimedBy = getCurrentHousehold().shortName; it.packed = !it.packed; saveEventsData(); renderActiveEvent(); }
 function addGearItem(cIdx, claimNow) { const cat = getActiveEvent().packingCategories?.[cIdx], inp = document.getElementById(`new-gear-input-${cIdx}`); const name = inp?.value.trim(); if (!cat || !name) return; cat.items.push({ id: "gear_" + Date.now(), name, claimedBy: claimNow ? getCurrentHousehold().shortName : "", packed: false }); saveEventsData(); renderActiveEvent(); document.getElementById(`new-gear-input-${cIdx}`)?.focus(); }
+function deleteGearItem(cIdx, iIdx) {
+  const cat = getActiveEvent().packingCategories?.[cIdx];
+  if (!cat || !cat.items[iIdx]) return;
+  const removed = JSON.parse(JSON.stringify(cat.items[iIdx]));
+  cat.items.splice(iIdx, 1); saveEventsData(); renderActiveEvent();
+  showUndoToast(removed.name, () => {
+    const target = getActiveEvent().packingCategories?.[cIdx];
+    if (!target) return;
+    target.items.splice(Math.min(iIdx, target.items.length), 0, removed);
+    saveEventsData(); renderActiveEvent();
+  });
+}
+
+function addGearSubItem(key) {
+  const inp = document.getElementById(`gearsub-input-${key}`), text = inp?.value.trim();
+  if (!text) return;
+  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  if (!hLists.gearSubItems) hLists.gearSubItems = {};
+  (hLists.gearSubItems[key] = hLists.gearSubItems[key] || []).push({ id: "gsub_" + Date.now(), text, checked: false });
+  saveEventsData(); renderListsTab(); document.getElementById(`gearsub-input-${key}`)?.focus();
+}
+function toggleGearSubItem(key, id) {
+  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  const it = (hLists.gearSubItems?.[key] || []).find((x) => x.id === id);
+  if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); }
+}
+function delGearSubItem(key, id) {
+  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const arr = hLists.gearSubItems?.[key] || [], idx = arr.findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const removed = JSON.parse(JSON.stringify(arr[idx]));
+  arr.splice(idx, 1); saveEventsData(); renderListsTab();
+  showUndoToast(removed.text, () => {
+    const targetLists = getHouseholdListState(getActiveEvent(), hId);
+    if (!targetLists.gearSubItems) targetLists.gearSubItems = {};
+    const target = targetLists.gearSubItems[key] = targetLists.gearSubItems[key] || [];
+    target.splice(Math.min(idx, target.length), 0, removed);
+    saveEventsData(); renderListsTab();
+  });
+}
+
 function addPersonalPackItem() { const inp = document.getElementById("new-personal-pack-input"), text = inp?.value.trim(); if (!text) return; getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).personalPacking.push({ id: "pp_" + Date.now(), text, checked: false }); inp.value = ""; saveEventsData(); renderListsTab(); document.getElementById("new-personal-pack-input")?.focus(); }
 function togglePersonalPackItem(id) { const it = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id).personalPacking.find((x) => x.id === id); if (it) { it.checked = !it.checked; saveEventsData(); renderListsTab(); } }
-function deletePersonalPackItem(id) { const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id); hLists.personalPacking = hLists.personalPacking.filter((x) => x.id !== id); saveEventsData(); renderListsTab(); }
+function deletePersonalPackItem(id) {
+  const hId = getCurrentHousehold().id, hLists = getHouseholdListState(getActiveEvent(), hId);
+  const idx = hLists.personalPacking.findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const removed = JSON.parse(JSON.stringify(hLists.personalPacking[idx]));
+  hLists.personalPacking.splice(idx, 1); saveEventsData(); renderListsTab();
+  showUndoToast(removed.text, () => {
+    const target = getHouseholdListState(getActiveEvent(), hId).personalPacking;
+    target.splice(Math.min(idx, target.length), 0, removed);
+    saveEventsData(); renderListsTab();
+  });
+}
+function clearCheckedPersonalPacking() {
+  const hLists = getHouseholdListState(getActiveEvent(), getCurrentHousehold().id);
+  hLists.personalPacking = (hLists.personalPacking || []).filter((x) => !x.checked);
+  saveEventsData(); renderListsTab();
+}
 
 // ===== FAMILY DIRECTORY =====
 function renderFamilyDirectory(q = "") {
@@ -1102,13 +1786,53 @@ function saveEventFromPage() {
 
 // ===== ADMIN CONTROLS =====
 function renderAdminControlsTab() {
-  document.getElementById("admin-roles-list").innerHTML = households.map((h) => `
-    <div class="potluck-item-row">
-      <div><div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div><div class="member-sub">${escapeHtml(h.shortName)}</div></div>
-      <select style="width:auto;padding:5px 10px;font-weight:700;" onchange="changeHouseholdRole('${h.id}',this.value)"><option value="Admin" ${h.role === "Admin" ? "selected" : ""}>Admin</option><option value="Member" ${h.role === "Member" ? "selected" : ""}>Member</option></select>
-    </div>
-  `).join("");
+  ensureHouseholdBadgeFields();
+  document.getElementById("admin-roles-list").innerHTML = households.map((h) => {
+    const colorDots = BADGE_COLOR_PALETTE.map((c) => `
+      <button type="button" class="color-dot-btn ${h.badgeColor === c ? "selected" : ""}" style="background:${c};" onclick="changeHouseholdColor('${h.id}','${c}')" aria-label="Color ${c}"></button>
+    `).join("");
+
+    return `
+      <div class="admin-hh-row">
+        <div class="meal-slot-top">
+          <div style="display:flex;align-items:center;gap:9px;">
+            <span class="hh-mini-badge" style="background:${escapeHtml(h.badgeColor)};">${escapeHtml(h.badge)}</span>
+            <div>
+              <div class="member-name">${escapeHtml(formatFamilyTitle(h.name))}</div>
+              <div class="member-sub">${escapeHtml(h.shortName)}</div>
+            </div>
+          </div>
+          <select style="width:auto;padding:5px 10px;font-weight:700;" onchange="changeHouseholdRole('${h.id}',this.value)">
+            <option value="Admin" ${h.role === "Admin" ? "selected" : ""}>Admin</option>
+            <option value="Member" ${h.role === "Member" ? "selected" : ""}>Member</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="text" id="badge-input-${h.id}" maxlength="4" value="${escapeHtml(h.badge)}" style="width:74px;text-transform:uppercase;font-weight:800;text-align:center;padding:5px 8px;" />
+            <button type="button" class="btn-small" onclick="saveHouseholdBadge('${h.id}')">Set Code</button>
+          </div>
+          <div class="color-dots-row">${colorDots}</div>
+        </div>
+      </div>
+    `;
+  }).join("");
   if (typeof updateAdminPinCard === "function") updateAdminPinCard();
+}
+function saveHouseholdBadge(hId) {
+  const h = households.find((x) => x.id === hId);
+  const raw = document.getElementById(`badge-input-${hId}`)?.value.trim().toUpperCase().slice(0, 4);
+  if (!h || !raw) return;
+  h.badge = raw;
+  saveFamilyData();
+  renderActiveEvent();
+}
+function changeHouseholdColor(hId, color) {
+  const h = households.find((x) => x.id === hId);
+  if (!h) return;
+  h.badgeColor = color;
+  saveFamilyData();
+  renderActiveEvent();
 }
 function changeHouseholdRole(hId, role) { const h = households.find((x) => x.id === hId); if (h) { h.role = role; saveFamilyData(); renderActiveEvent(); } }
 function exportBackupJson() { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), households, events }, null, 2)], { type: "application/json" }); const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = "wells-family-app-backup.json"; a.click(); URL.revokeObjectURL(u); }
@@ -1149,6 +1873,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
+    const staticActions = {
+      "new-custom-grocery-input": addCustomGroceryItem,
+      "new-personal-pack-input": addPersonalPackItem,
+      "new-idea-input": addIdeaToBoard,
+      "setup-new-potluck-title": addSetupPotluckCategory
+    };
+    if (e.target?.id && staticActions[e.target.id]) {
+      e.preventDefault();
+      staticActions[e.target.id]();
+      return;
+    }
     const inp = e.target.closest("input[data-enter-action]");
     if (!inp) return;
     e.preventDefault();

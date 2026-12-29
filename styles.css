@@ -421,3 +421,123 @@ input[type="text"], input[type="password"], input[type="url"], input[type="date"
 .nav-btn { background: none; border: none; color: var(--muted); font-size: 11px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 14px; border-radius: 12px; cursor: pointer; }
 .nav-btn svg { width: 20px; height: 20px; }
 .nav-btn.active { color: var(--accent-text); font-weight: 800; }
+
+/* ===== v1.3 STAGE 1: CLICKABLE COMMITMENTS & WHO'S COMING ===== */
+.card.clickable-card { cursor: pointer; transition: border-color 0.15s ease; }
+.card.clickable-card:hover { border-color: rgba(var(--p-rgb), 0.55); }
+
+.commitment-btn {
+  width: 100%; background: none; border: none; border-top: 1px solid var(--border);
+  color: var(--text); padding: 11px 4px; font-size: 13px; font-family: inherit;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  text-align: left; cursor: pointer; border-radius: 8px; transition: background 0.14s ease;
+}
+.commitment-btn:first-of-type { border-top: none; padding-top: 4px; }
+.commitment-btn:hover { background: rgba(var(--p-rgb), 0.08); }
+.commitment-chevron { color: var(--muted); font-size: 15px; font-weight: 800; flex-shrink: 0; }
+
+@keyframes flashHighlight {
+  0% { box-shadow: 0 0 0 3px var(--primary); background: rgba(var(--p-rgb), 0.22); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.flash-target { animation: flashHighlight 1.6s ease-out; border-radius: 12px; }
+
+#whos-coming-modal .pin-card { max-width: 390px; max-height: 82vh; overflow-y: auto; }
+
+/* ===== v1.3 STAGE 2: HOUSEHOLD BADGES & COLORS ===== */
+.icon-btn.avatar-btn {
+  width: auto; min-width: 36px; height: 36px; padding: 0 10px;
+  border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.hh-mini-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 38px; padding: 2px 7px; border-radius: 999px;
+  color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.4px;
+  border: 1px solid rgba(255, 255, 255, 0.2); flex-shrink: 0;
+}
+
+.hh-dot {
+  width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0;
+}
+
+.chef-pill {
+  display: inline-flex; align-items: center; gap: 5px; color: var(--text);
+}
+
+.admin-hh-row {
+  padding: 12px 0; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.admin-hh-row:first-child { border-top: none; padding-top: 2px; }
+
+.color-dots-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.color-dot-btn {
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
+  cursor: pointer; transition: transform 0.12s ease;
+}
+.color-dot-btn.selected {
+  border-color: #fff; box-shadow: 0 0 0 2px var(--primary); transform: scale(1.12);
+}
+
+/* ===== v1.3 STAGE 3: IMPORTANT HOME CARDS & ITINERARY MAPS ===== */
+.important-stack { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.important-card {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: linear-gradient(135deg, rgba(var(--p-rgb), 0.18) 0%, var(--surface) 92%);
+  border: 1.5px solid rgba(var(--p-rgb), 0.45); border-radius: 14px;
+  padding: 12px 14px; color: var(--text); text-decoration: none; text-align: left;
+  cursor: pointer; font-family: inherit; transition: border-color 0.15s ease;
+}
+.important-card:hover { border-color: var(--primary); }
+.important-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--accent-text); margin-bottom: 3px;
+}
+.important-title { font-size: 14px; font-weight: 800; line-height: 1.25; }
+.important-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.important-action-pill {
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--accent-text);
+  padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+}
+
+.map-link-chip {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 5px;
+  font-size: 11px; font-weight: 700; color: var(--accent-text); text-decoration: none;
+  background: rgba(var(--p-rgb), 0.12); border: 1px solid rgba(var(--p-rgb), 0.3);
+  padding: 3px 8px; border-radius: 999px;
+}
+.important-flag-pill {
+  display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase;
+  background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 1px 6px; border-radius: 6px; margin-left: 5px; vertical-align: 1px;
+}
+[data-mode="light"] .important-flag-pill { color: #b45309; }
+
+/* ===== v1.3 STAGE 4: UNIVERSAL SWIPE-TO-DELETE & UNDO TOAST ===== */
+.swipe-bg { cursor: pointer; user-select: none; }
+.swipe-fg { user-select: none; }
+.swipe-wrap .activity-row,
+.swipe-wrap .idea-row,
+.swipe-wrap .potluck-item-row,
+.swipe-wrap .check-row {
+  border-top: none;
+}
+.potluck-item-row { padding: 10px 0; }
+
+.undo-toast {
+  position: fixed; left: 50%; bottom: 78px; transform: translate(-50%, 20px);
+  width: calc(100% - 28px); max-width: 440px;
+  background: #1e293b; color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px; padding: 11px 14px; box-shadow: var(--shadow);
+  display: none; align-items: center; justify-content: space-between; gap: 12px;
+  z-index: 800; font-size: 13px; font-weight: 600;
+}
+.undo-toast.open { display: flex; transform: translate(-50%, 0); }
+.undo-btn {
+  background: var(--btn-grad); color: #fff; border: none; border-radius: 8px;
+  padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+}

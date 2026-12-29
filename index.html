@@ -35,28 +35,29 @@
         </button>
 
         <div class="dropdown-menu" id="nav-dropdown">
-          <div class="dropdown-label">Navigation</div>
+          <div class="dropdown-label">Event Setup</div>
+          <button type="button" class="dropdown-item" data-jump="setup">
+            <span class="dropdown-item-left">Event Setup</span>
+          </button>
+
+          <div class="dropdown-divider"></div>
+          <div class="dropdown-label">Directory</div>
           <button type="button" class="dropdown-item" data-jump="family">
             <span class="dropdown-item-left">Family Directory</span>
             <span class="muted-text" id="nav-family-count">38</span>
           </button>
+
+          <div class="dropdown-divider"></div>
+          <div class="dropdown-label">Manage & Settings</div>
+          <button type="button" class="dropdown-item" data-jump="events">
+            <span class="dropdown-item-left">Manage Events</span>
+          </button>
           <button type="button" class="dropdown-item" data-jump="settings">
             <span class="dropdown-item-left">App Settings</span>
           </button>
-
-          <div id="admin-menu-items">
-            <div class="dropdown-divider"></div>
-            <div class="dropdown-label">Organizer</div>
-            <button type="button" class="dropdown-item" data-jump="events">
-              <span class="dropdown-item-left">Manage Events</span>
-            </button>
-            <button type="button" class="dropdown-item" data-jump="setup">
-              <span class="dropdown-item-left">Event Setup</span>
-            </button>
-            <button type="button" class="dropdown-item" data-jump="admin">
-              <span class="dropdown-item-left">Admin Controls</span>
-            </button>
-          </div>
+          <button type="button" class="dropdown-item" id="menu-admin-item" data-jump="admin">
+            <span class="dropdown-item-left">Admin Controls</span>
+          </button>
         </div>
       </div>
     </div>
@@ -80,6 +81,8 @@
         <div class="hero-meta" id="event-meta"></div>
         <div class="hero-rsvp-hint" id="hero-rsvp-status">Attending · Tap for RSVP & Calendar</div>
       </button>
+
+      <div id="home-important-section"></div>
 
       <div class="quick-tiles">
         <a class="tile-card primary-tile" id="navigate-btn" href="#" target="_blank">
@@ -126,7 +129,7 @@
 
     <!-- MEALS -->
     <section id="tab-meals" class="tab-panel">
-      <div class="card" id="meals-headcount-summary"></div>
+      <div class="card clickable-card" id="meals-headcount-summary" onclick="openWhosComingModal(event)"></div>
       <div class="day-filter-strip" id="meals-day-strip"></div>
       <div id="meals-daily-list"></div>
       <div id="potluck-lists-anchor" class="card-head" style="margin: 18px 2px 10px;">
@@ -205,8 +208,17 @@
           <div style="display: flex; gap: 4px;" id="packing-filter-pills"></div>
         </div>
         <div id="shared-packing-categories"></div>
+
+        <div class="card" id="packing-progress-banner"></div>
         <div class="card">
-          <div class="card-head"><h2 id="personal-packing-heading">Personal Packing</h2></div>
+          <div class="card-head"><h2 id="packing-claimed-heading">Claimed Shared Gear</h2></div>
+          <div id="packing-claimed-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2 id="personal-packing-heading">Personal Packing</h2>
+            <button type="button" class="btn-small" onclick="clearCheckedPersonalPacking()">Clear Done</button>
+          </div>
           <div id="personal-packing-list"></div>
           <div class="add-potluck-form">
             <div class="add-potluck-row">
@@ -316,8 +328,8 @@
     <section id="tab-admin" class="tab-panel">
       <div class="card">
         <div class="card-head">
-          <h2>Household Permissions</h2>
-          <button type="button" class="tip-btn" data-tip="<strong>Admin:</strong> Full setup, event management & role access.<br><strong>Member:</strong> Claim items, check lists & vote.">?</button>
+          <h2>Household Badges & Roles</h2>
+          <button type="button" class="tip-btn" data-tip="<strong>Badges:</strong> Set a unique 2–4 letter code & color for each family.<br><strong>Roles:</strong> Members don't see Admin Controls.">?</button>
         </div>
         <div id="admin-roles-list"></div>
       </div>
@@ -370,6 +382,27 @@
       </div>
       <button type="button" class="btn-primary" id="rsvp-ics-btn" onclick="exportGatheringIcs()">Add to Calendar (.ics)</button>
     </div>
+  </div>
+
+  <!-- WHO'S COMING (PORTION TARGET BREAKDOWN) MODAL -->
+  <div class="sheet-overlay" id="whos-coming-modal" onclick="if(event.target===this)closeWhosComingModal()">
+    <div class="pin-card" style="text-align: left;">
+      <div class="card-head">
+        <div>
+          <h2 id="whos-coming-title">Who's Coming</h2>
+          <div class="muted-text" id="whos-coming-subtitle"></div>
+        </div>
+        <button type="button" class="btn-small" onclick="closeWhosComingModal()">Close</button>
+      </div>
+      <div class="chip-row" id="whos-coming-chips" style="margin-bottom: 10px;"></div>
+      <div id="whos-coming-list"></div>
+    </div>
+  </div>
+
+<!-- UNDO SWIPE-DELETE TOAST -->
+  <div class="undo-toast" id="undo-toast">
+    <span id="undo-toast-msg">Item removed</span>
+    <button type="button" class="undo-btn" onclick="undoLastDelete()">Undo</button>
   </div>
 
   <!-- PIN GATE -->

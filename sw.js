@@ -1,4 +1,4 @@
-const CACHE_NAME = "wells-family-shell-v2";
+const CACHE_NAME = "wells-family-shell-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
