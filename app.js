@@ -13,9 +13,16 @@ let draftMealDays = [];
 
 // Meals tab UI state
 let selectedMealDay = "all";
-let potluckFilter = "all"; // "all" | "open" | "mine"
-let openMealEditorKey = null; // e.g., "0-dinner"
-let newPotluckItemDietary = {}; // keyed by list.id
+let potluckFilter = "all";
+let openMealEditorKey = null;
+let newPotluckItemDietary = {};
+
+// Milestone 4B: Itinerary tab UI state
+let itinerarySubview = "schedule"; // "schedule" | "arrivals" | "rooms" | "ideas"
+let selectedItineraryDay = "all";
+let openTravelEditorHouseholdId = null;
+let openAddActivityDay = null;
+let openScheduleIdeaId = null;
 
 // ===== SAFE HTML ESCAPING =====
 function escapeHtml(str) {
@@ -46,9 +53,10 @@ function loadEventsData() {
   const saved = localStorage.getItem(STORAGE_KEY_EVENTS);
   if (saved) {
     events = JSON.parse(saved);
-    upgradeSeededThanksgivingEvent();
+    upgradeSavedEventsData();
   } else {
     events = JSON.parse(JSON.stringify(DEFAULT_EVENTS));
+    events.forEach((ev) => ensureEventLogisticsFields(ev));
     saveEventsData();
   }
 
@@ -61,33 +69,129 @@ function loadEventsData() {
   }
 }
 
-// Gently adds the new Lunch/Paper Goods list & sample portion notes to Milestone 3 browser storage
-function upgradeSeededThanksgivingEvent() {
-  const tg = events.find((e) => e.id === "evt-thanksgiving-2026");
-  const defaultTg = DEFAULT_EVENTS[0];
-  if (!tg || !defaultTg) return;
-
+// Upgrades browser localStorage from Milestones 3 & 4A without losing user edits
+function upgradeSavedEventsData() {
   let changed = false;
-  tg.communalLists = tg.communalLists || [];
-  if (!tg.communalLists.some((l) => l.id === "comm-lunch-goods")) {
-    const lunchList = defaultTg.communalLists.find((l) => l.id === "comm-lunch-goods");
-    if (lunchList) {
-      tg.communalLists.push(JSON.parse(JSON.stringify(lunchList)));
-      changed = true;
-    }
-  }
+  const defaultTg = DEFAULT_EVENTS[0];
 
-  (tg.mealDays || []).forEach((day, idx) => {
-    const defDay = defaultTg.mealDays[idx];
-    ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
-      if (day[slotKey] && day[slotKey].note === undefined) {
-        day[slotKey].note = defDay?.[slotKey]?.note || "";
+  events.forEach((ev) => {
+    if (ev.id === "evt-thanksgiving-2026" && defaultTg) {
+      ev.communalLists = ev.communalLists || [];
+      if (!ev.communalLists.some((l) => l.id === "comm-lunch-goods")) {
+        const lunchList = defaultTg.communalLists.find((l) => l.id === "comm-lunch-goods");
+        if (lunchList) {
+          ev.communalLists.push(JSON.parse(JSON.stringify(lunchList)));
+          changed = true;
+        }
+      }
+
+      (ev.mealDays || []).forEach((day, idx) => {
+        const defDay = defaultTg.mealDays[idx];
+        ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
+          if (day[slotKey] && day[slotKey].note === undefined) {
+            day[slotKey].note = defDay?.[slotKey]?.note || "";
+            changed = true;
+          }
+        });
+      });
+
+      if (!ev.itineraryDays) {
+        ev.itineraryDays = JSON.parse(JSON.stringify(defaultTg.itineraryDays));
         changed = true;
       }
-    });
+      if (!ev.travelPlans) {
+        ev.travelPlans = JSON.parse(JSON.stringify(defaultTg.travelPlans));
+        changed = true;
+      }
+      if (!ev.roomAssignments) {
+        ev.roomAssignments = JSON.parse(JSON.stringify(defaultTg.roomAssignments));
+        changed = true;
+      }
+      if (!ev.ideasBoard) {
+        ev.ideasBoard = JSON.parse(JSON.stringify(defaultTg.ideasBoard));
+        changed = true;
+      }
+    }
+
+    if (ensureEventLogisticsFields(ev)) {
+      changed = true;
+    }
   });
 
   if (changed) saveEventsData();
+}
+
+// Ensures every event (including cloned or blank ones) has valid schedule, travel, room & idea structures
+function ensureEventLogisticsFields(ev) {
+  let touched = false;
+  const dates = buildDateList(ev.startDate, ev.endDate);
+
+  if (!Array.isArray(ev.itineraryDays)) {
+    ev.itineraryDays = dates.map((d) => ({ date: d, items: [] }));
+    touched = true;
+  } else {
+    // Keep itineraryDays aligned with the event's date range
+    const existingMap = {};
+    ev.itineraryDays.forEach((d) => {
+      existingMap[d.date] = d.items || [];
+    });
+    if (
+      ev.itineraryDays.length !== dates.length ||
+      ev.itineraryDays.some((d, i) => d.date !== dates[i])
+    ) {
+      ev.itineraryDays = dates.map((d) => ({
+        date: d,
+        items: existingMap[d] || []
+      }));
+      touched = true;
+    }
+  }
+
+  if (!ev.travelPlans || typeof ev.travelPlans !== "object") {
+    ev.travelPlans = {};
+    touched = true;
+  }
+
+  households.forEach((h) => {
+    const plan = ev.travelPlans[h.id];
+    if (!plan) {
+      ev.travelPlans[h.id] = {
+        attending: true,
+        arrivalDate: ev.startDate,
+        arrivalNote: "",
+        departureDate: ev.endDate,
+        departureNote: ""
+      };
+      touched = true;
+    } else {
+      if (plan.arrivalDate < ev.startDate || plan.arrivalDate > ev.endDate) {
+        plan.arrivalDate = ev.startDate;
+        touched = true;
+      }
+      if (plan.departureDate < plan.arrivalDate || plan.departureDate > ev.endDate) {
+        plan.departureDate = ev.endDate;
+        touched = true;
+      }
+    }
+  });
+
+  if (!ev.roomAssignments || typeof ev.roomAssignments !== "object") {
+    ev.roomAssignments = {};
+    touched = true;
+  }
+  households.forEach((h) => {
+    if (ev.roomAssignments[h.id] === undefined) {
+      ev.roomAssignments[h.id] = "TBD";
+      touched = true;
+    }
+  });
+
+  if (!Array.isArray(ev.ideasBoard)) {
+    ev.ideasBoard = [];
+    touched = true;
+  }
+
+  return touched;
 }
 
 function saveEventsData() {
@@ -103,7 +207,7 @@ function getCurrentHousehold() {
   return households.find((h) => h.name === select.value) || households[0];
 }
 
-// ===== DATE & AGE HELPERS =====
+// ===== DATE, AGE & ATTENDANCE HEADCOUNT HELPERS =====
 function parseLocalDate(dateStr) {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -197,6 +301,38 @@ function getCountdownText(startStr, endStr) {
   }
 }
 
+// Calculates exact headcount & adult-equivalent servings for either a specific date or the overall event
+function getAttendanceStats(ev, specificDate = null) {
+  const activeHouseholds = households.filter((h) => {
+    const plan = ev.travelPlans?.[h.id];
+    if (!plan) return true;
+    if (plan.attending === false) return false;
+    if (specificDate && specificDate !== "all") {
+      return specificDate >= plan.arrivalDate && specificDate <= plan.departureDate;
+    }
+    return true;
+  });
+
+  const members = activeHouseholds.flatMap((h) =>
+    h.members.map((m) => ({ ...m, age: calculateAge(m.birthdate) }))
+  );
+
+  const adults = members.filter((m) => m.age >= 18).length;
+  const kids = members.filter((m) => m.age >= 3 && m.age < 18).length;
+  const toddlers = members.filter((m) => m.age < 3).length;
+  const adultEquiv = Math.round((adults * 1.0 + kids * 0.7 + toddlers * 0.25) * 10) / 10;
+
+  return {
+    householdCount: activeHouseholds.length,
+    total: members.length,
+    adults,
+    kids,
+    toddlers,
+    adultEquiv,
+    members
+  };
+}
+
 // ===== ACTIVE EVENT & HOME HUB RENDERING =====
 function renderEventSwitcher() {
   const switcher = document.getElementById("event-switcher");
@@ -210,14 +346,16 @@ function renderEventSwitcher() {
 
 function renderActiveEvent() {
   const ev = getActiveEvent();
-  const totalMembers = households.reduce((sum, h) => sum + h.members.length, 0);
+  ensureEventLogisticsFields(ev);
+
+  const stats = getAttendanceStats(ev, null);
   const themeObj = EVENT_THEMES[ev.theme] || EVENT_THEMES.thanksgiving;
 
   document.documentElement.setAttribute("data-theme", ev.theme);
   document.getElementById("event-theme-badge").textContent = themeObj.label;
   document.getElementById("event-title").textContent = ev.title;
   document.getElementById("event-meta").textContent =
-    `${formatDateRangeDisplay(ev.startDate, ev.endDate)} • ${households.length} Households (${totalMembers} Total)`;
+    `${formatDateRangeDisplay(ev.startDate, ev.endDate)} • ${stats.householdCount} Households (${stats.total} Attending)`;
   document.getElementById("event-countdown").textContent =
     getCountdownText(ev.startDate, ev.endDate);
 
@@ -229,8 +367,14 @@ function renderActiveEvent() {
     ev.wifiInfo || "Not added yet";
   document.getElementById("location-notes").textContent =
     ev.checkinNotes || "No check-in notes yet";
-  document.getElementById("location-rooms").textContent =
-    ev.roomNotes || "No room notes yet";
+
+  // Show general room notes + this household's specific room assignment on the Home Hub
+  const myHousehold = getCurrentHousehold();
+  const myRoom = ev.roomAssignments?.[myHousehold.id];
+  const baseRoomNotes = ev.roomNotes || "No room notes yet";
+  document.getElementById("location-rooms").textContent = myRoom
+    ? `${myHousehold.shortName} Room: ${myRoom} • (${baseRoomNotes})`
+    : baseRoomNotes;
 
   const mapQuery = encodeURIComponent(ev.address || ev.locationName || "Utah");
   document.getElementById("navigate-btn").href =
@@ -239,6 +383,7 @@ function renderActiveEvent() {
   renderEventSwitcher();
   renderHouseholdCommitments();
   renderMealsTab();
+  renderItineraryTab();
 }
 
 function renderHouseholdCommitments() {
@@ -248,6 +393,18 @@ function renderHouseholdCommitments() {
 
   const shortName = household.shortName;
   const items = [];
+
+  // Show travel summary at top of household commitments
+  const plan = ev.travelPlans?.[household.id];
+  if (plan) {
+    if (plan.attending === false) {
+      items.push(`🚗 <strong>Travel Status:</strong> Marked as not attending this trip`);
+    } else {
+      items.push(
+        `🚗 <strong>Travel:</strong> ${formatShortDay(plan.arrivalDate)} – ${formatShortDay(plan.departureDate)}${plan.arrivalNote ? ` (${escapeHtml(plan.arrivalNote)})` : ""}`
+      );
+    }
+  }
 
   (ev.mealDays || []).forEach((day) => {
     ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
@@ -287,7 +444,8 @@ function setupHouseholdPicker() {
   const savedHousehold = localStorage.getItem(STORAGE_KEY_HOUSEHOLD);
 
   select.innerHTML = households
-    .map((h) => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`)
+    .map((h) => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`
+    )
     .join("");
 
   if (savedHousehold && households.some((h) => h.name === savedHousehold)) {
@@ -317,8 +475,7 @@ function updateSelectedHouseholdUI(householdName) {
     if (newCommCard) newCommCard.style.display = isAdmin ? "block" : "none";
   }
 
-  renderHouseholdCommitments();
-  renderMealsTab();
+  renderActiveEvent();
 }
 
 // ===== MILESTONE 4A: MEALS & POTLUCK SIGN-UPS =====
@@ -333,33 +490,27 @@ function renderMealsTab() {
   const ev = getActiveEvent();
   if (!ev) return;
 
-  // Reset day filter if switching events left an old date selected
   const validDates = (ev.mealDays || []).map((d) => d.date);
   if (selectedMealDay !== "all" && !validDates.includes(selectedMealDay)) {
     selectedMealDay = "all";
   }
 
-  renderMealsSummaryBanner();
+  renderMealsSummaryBanner(ev);
   renderMealsDayStrip(ev);
   renderDailyMealCards(ev);
   renderCommunalPotluckLists(ev);
 }
 
-function renderMealsSummaryBanner() {
-  const allMembers = households.flatMap((h) =>
-    h.members.map((m) => ({ ...m, age: calculateAge(m.birthdate) }))
-  );
-
-  const adults = allMembers.filter((m) => m.age >= 18).length;
-  const kids = allMembers.filter((m) => m.age >= 3 && m.age < 18).length;
-  const toddlers = allMembers.filter((m) => m.age < 3).length;
-
-  // Age-weighted portion target: Adults 1.0, Kids 0.7, Under 3 0.25
-  const adultEquiv = Math.round((adults * 1.0 + kids * 0.7 + toddlers * 0.25) * 10) / 10;
+function renderMealsSummaryBanner(ev) {
+  const stats = getAttendanceStats(ev, selectedMealDay);
+  const scopeLabel =
+    selectedMealDay === "all"
+      ? "Full Trip Target"
+      : `${formatShortDay(selectedMealDay)} On-Site Target`;
 
   const dietCounts = {};
   DIETARY_OPTIONS.forEach((d) => (dietCounts[d] = 0));
-  allMembers.forEach((m) => {
+  stats.members.forEach((m) => {
     (m.dietary || []).forEach((tag) => {
       if (dietCounts[tag] !== undefined) dietCounts[tag]++;
     });
@@ -371,12 +522,12 @@ function renderMealsSummaryBanner() {
     .join(", ");
 
   const dietLine = activeDietSummary
-    ? `Family dietary needs tagged: <strong>${activeDietSummary}</strong>`
-    : `Tip: Tap GF / DF / NF / V on anyone in the Family tab to track allergen counts here.`;
+    ? `Dietary needs attending: <strong>${activeDietSummary}</strong>`
+    : `Tip: Update arrival/departure days in Itinerary or tag GF/DF in Family.`;
 
   document.getElementById("meals-headcount-summary").innerHTML = `
-    <strong>🍽️ Portion Target: ~${adultEquiv} Adult-Equivalent Servings</strong>
-    <p>${allMembers.length} people (${adults} adults, ${kids} kids 3–17, ${toddlers} under 3). ${dietLine}</p>
+    <strong>🍽️ ${scopeLabel}: ~${stats.adultEquiv} Adult-Equivalent Servings</strong>
+    <p>${stats.total} people on-site (${stats.adults} adults, ${stats.kids} kids 3–17, ${stats.toddlers} under 3). ${dietLine}</p>
   `;
 }
 
@@ -421,13 +572,14 @@ function renderDailyMealCards(ev) {
     .map((day, dayIdx) => {
       if (selectedMealDay !== "all" && day.date !== selectedMealDay) return "";
 
+      const dayStats = getAttendanceStats(ev, day.date);
+
       const slotsHtml = ["breakfast", "lunch", "dinner"]
         .map((slotKey) => {
           const slot = day[slotKey];
           const editorKey = `${dayIdx}-${slotKey}`;
           const isEditing = openMealEditorKey === editorKey;
 
-          // Mode 1: On Your Own / Leftovers
           if (slot.mode === "none") {
             return `
               <div class="meal-slot-row">
@@ -444,7 +596,6 @@ function renderDailyMealCards(ev) {
             `;
           }
 
-          // Mode 2: Communal / Potluck Meal
           if (slot.mode === "communal") {
             return `
               <div class="meal-slot-row">
@@ -471,7 +622,6 @@ function renderDailyMealCards(ev) {
             `;
           }
 
-          // Mode 3: Single Household Meal
           const isMine = slot.chef === myShort;
           const isOpen = !slot.chef;
 
@@ -518,7 +668,10 @@ function renderDailyMealCards(ev) {
 
       return `
         <div class="card">
-          <h2>${formatShortDay(day.date)}</h2>
+          <div class="day-head-row">
+            <h2 style="margin-bottom: 0;">${formatShortDay(day.date)}</h2>
+            <span class="headcount-chip">${dayStats.total} here (~${dayStats.adultEquiv} srv)</span>
+          </div>
           ${slotsHtml}
         </div>
       `;
@@ -608,7 +761,6 @@ function toggleSingleMealDiet(dayIdx, slotKey, tag) {
   const slot = ev.mealDays?.[dayIdx]?.[slotKey];
   if (!slot) return;
 
-  // Preserve any unsaved text currently typed in the open inputs before re-rendering
   const dishEl = document.getElementById(`edit-dish-${dayIdx}-${slotKey}`);
   const noteEl = document.getElementById(`edit-note-${dayIdx}-${slotKey}`);
   if (dishEl) slot.dish = dishEl.value;
@@ -640,7 +792,6 @@ function saveSingleMealEdits(dayIdx, slotKey, isCommunal) {
     if (chefEl) {
       slot.chef = chefEl.value;
     } else if (!slot.chef) {
-      // If a non-admin opened an empty slot and saved a dish, assign them
       slot.chef = getCurrentHousehold().shortName;
     }
   }
@@ -843,7 +994,6 @@ function toggleDraftPotluckDiet(listId, tag, listIdx) {
   }
   renderMealsTab();
 
-  // Restore any typed text after re-rendering
   const restoredInput = document.getElementById(`new-item-name-${listIdx}`);
   if (restoredInput) restoredInput.value = typedVal;
 }
@@ -896,6 +1046,522 @@ function createCommunalList() {
   renderMealsTab();
 }
 
+// ===== MILESTONE 4B: ITINERARY, ARRIVALS, ROOMS & IDEAS BOARD =====
+function setItinerarySubview(subview) {
+  itinerarySubview = subview;
+  renderItineraryTab();
+}
+
+function setItineraryDayFilter(dayVal) {
+  selectedItineraryDay = dayVal;
+  renderItineraryTab();
+}
+
+function renderItineraryTab() {
+  const ev = getActiveEvent();
+  if (!ev) return;
+
+  const buttons = document.querySelectorAll("#itinerary-subnav .subnav-btn");
+  const keys = ["schedule", "arrivals", "rooms", "ideas"];
+  buttons.forEach((btn, idx) => {
+    btn.classList.toggle("active", keys[idx] === itinerarySubview);
+  });
+
+  keys.forEach((key) => {
+    const panel = document.getElementById(`itin-panel-${key}`);
+    if (panel) panel.classList.toggle("active", key === itinerarySubview);
+  });
+
+  const validDates = (ev.itineraryDays || []).map((d) => d.date);
+  if (selectedItineraryDay !== "all" && !validDates.includes(selectedItineraryDay)) {
+    selectedItineraryDay = "all";
+  }
+
+  renderItinerarySchedule(ev);
+  renderArrivalsSection(ev);
+  renderRoomsSection(ev);
+  renderIdeasBoard(ev);
+}
+
+function renderItinerarySchedule(ev) {
+  const days = ev.itineraryDays || [];
+  const isAdmin = getCurrentHousehold().role === "Admin";
+
+  const pills = [
+    `<button type="button" class="day-pill ${selectedItineraryDay === "all" ? "active" : ""}" onclick="setItineraryDayFilter('all')">All Days (${days.length})</button>`
+  ].concat(
+    days.map(
+      (d) =>
+        `<button type="button" class="day-pill ${selectedItineraryDay === d.date ? "active" : ""}" onclick="setItineraryDayFilter('${d.date}')">${formatShortDay(d.date)}</button>`
+    )
+  );
+  document.getElementById("itin-day-strip").innerHTML = pills.join("");
+
+  const listEl = document.getElementById("itin-schedule-list");
+  if (days.length === 0) {
+    listEl.innerHTML = `<div class="card"><p class="muted-text">No dates configured yet.</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = days
+    .map((day, dayIdx) => {
+      if (selectedItineraryDay !== "all" && day.date !== selectedItineraryDay) return "";
+
+      const dayStats = getAttendanceStats(ev, day.date);
+      const isAdding = openAddActivityDay === day.date;
+
+      const itemsHtml =
+        (day.items || []).length === 0
+          ? `<p class="muted-text" style="padding: 8px 0; font-size: 13px;">No scheduled activities yet — wide open for relaxing or games!</p>`
+          : day.items
+              .map(
+                (act, actIdx) => `
+                <div class="activity-row">
+                  ${act.time ? `<span class="activity-time">${escapeHtml(act.time)}</span>` : ""}
+                  <div class="activity-body">
+                    <div class="activity-title">${escapeHtml(act.title)}</div>
+                    ${act.note ? `<div class="activity-note">${escapeHtml(act.note)}</div>` : ""}
+                  </div>
+                  ${
+                    isAdmin
+                      ? `<button type="button" class="btn-small" title="Remove activity" onclick="deleteItineraryActivity(${dayIdx}, ${actIdx})">✕</button>`
+                      : ""
+                  }
+                </div>
+              `
+              )
+              .join("");
+
+      const addSectionHtml = isAdmin
+        ? isAdding
+          ? `
+            <div class="inline-add-box">
+              <div class="inline-add-row">
+                <input type="text" id="new-act-time-${dayIdx}" placeholder="Time (e.g., 10:00 AM)" style="max-width: 135px;" />
+                <input type="text" id="new-act-title-${dayIdx}" placeholder="Activity name..." />
+              </div>
+              <input type="text" id="new-act-note-${dayIdx}" placeholder="Optional note or host (e.g., Weather permitting)" />
+              <div class="meal-actions-row" style="margin-top: 2px;">
+                <button type="button" class="btn-small primary" onclick="addItineraryActivity(${dayIdx})">Save Activity</button>
+                <button type="button" class="btn-small" onclick="toggleAddActivityForm(null)">Cancel</button>
+              </div>
+            </div>
+          `
+          : `<button type="button" class="add-member-toggle" onclick="toggleAddActivityForm('${day.date}')">+ Add Activity to ${formatShortDay(day.date)}</button>`
+        : "";
+
+      return `
+        <div class="card">
+          <div class="day-head-row">
+            <h2 style="margin-bottom: 0;">${formatShortDay(day.date)}</h2>
+            <span class="headcount-chip">👥 ${dayStats.total} on-site</span>
+          </div>
+          <div>${itemsHtml}</div>
+          ${addSectionHtml}
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function toggleAddActivityForm(dateStr) {
+  openAddActivityDay = openAddActivityDay === dateStr ? null : dateStr;
+  renderItineraryTab();
+}
+
+function addItineraryActivity(dayIdx) {
+  const ev = getActiveEvent();
+  const day = ev.itineraryDays?.[dayIdx];
+  if (!day) return;
+
+  const time = document.getElementById(`new-act-time-${dayIdx}`)?.value.trim() || "";
+  const title = document.getElementById(`new-act-title-${dayIdx}`)?.value.trim() || "";
+  const note = document.getElementById(`new-act-note-${dayIdx}`)?.value.trim() || "";
+
+  if (!title) {
+    alert("Please enter an activity title.");
+    return;
+  }
+
+  day.items.push({
+    id: "it-" + Date.now(),
+    time,
+    title,
+    note
+  });
+
+  openAddActivityDay = null;
+  saveEventsData();
+  renderItineraryTab();
+}
+
+function deleteItineraryActivity(dayIdx, actIdx) {
+  const ev = getActiveEvent();
+  const day = ev.itineraryDays?.[dayIdx];
+  if (!day) return;
+
+  day.items.splice(actIdx, 1);
+  saveEventsData();
+  renderItineraryTab();
+}
+
+function renderArrivalsSection(ev) {
+  const myHousehold = getCurrentHousehold();
+  const isAdmin = myHousehold.role === "Admin";
+  const dates = buildDateList(ev.startDate, ev.endDate);
+  const container = document.getElementById("itin-arrivals-list");
+
+  container.innerHTML = households
+    .map((h) => {
+      const plan = ev.travelPlans?.[h.id] || {
+        attending: true,
+        arrivalDate: ev.startDate,
+        arrivalNote: "",
+        departureDate: ev.endDate,
+        departureNote: ""
+      };
+      const isMine = h.id === myHousehold.id;
+      const canEdit = isMine || isAdmin;
+      const isEditing = openTravelEditorHouseholdId === h.id;
+
+      const dateOptionsHtml = (selectedVal) =>
+        dates
+          .map(
+            (d) =>
+              `<option value="${d}" ${d === selectedVal ? "selected" : ""}>${formatShortDay(d)}</option>`
+          )
+          .join("");
+
+      const statusSummary =
+        plan.attending === false
+          ? `<div class="travel-dates-line muted-text">Not attending this gathering</div>`
+          : `
+            <div class="travel-dates-line">
+              <strong>Arrive:</strong> ${formatShortDay(plan.arrivalDate)} • <strong>Depart:</strong> ${formatShortDay(plan.departureDate)}
+            </div>
+            ${
+              plan.arrivalNote || plan.departureNote
+                ? `<div class="travel-notes-line">📝 ${escapeHtml([plan.arrivalNote, plan.departureNote].filter(Boolean).join(" • "))}</div>`
+                : ""
+            }
+          `;
+
+      const editorHtml = isEditing
+        ? `
+          <div class="meal-editor-box">
+            <select id="travel-attending-${h.id}">
+              <option value="yes" ${plan.attending !== false ? "selected" : ""}>✅ Attending Gathering (${h.members.length} members)</option>
+              <option value="no" ${plan.attending === false ? "selected" : ""}>❌ Unable to Attend</option>
+            </select>
+
+            <div class="travel-edit-grid">
+              <div>
+                <label style="font-size: 11px; font-weight: 700; color: var(--muted);">Arrival Day</label>
+                <select id="travel-arr-date-${h.id}">${dateOptionsHtml(plan.arrivalDate)}</select>
+              </div>
+              <div>
+                <label style="font-size: 11px; font-weight: 700; color: var(--muted);">Departure Day</label>
+                <select id="travel-dep-date-${h.id}">${dateOptionsHtml(plan.departureDate)}</select>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              id="travel-arr-note-${h.id}"
+              value="${escapeHtml(plan.arrivalNote || "")}"
+              placeholder="Arrival note (e.g., Morning, With RV in tow)"
+            />
+            <input
+              type="text"
+              id="travel-dep-note-${h.id}"
+              value="${escapeHtml(plan.departureNote || "")}"
+              placeholder="Departure note (e.g., Heading home after church)"
+            />
+
+            <div class="meal-actions-row">
+              <button type="button" class="btn-small primary" onclick="saveHouseholdTravel('${h.id}')">Save Travel Plan</button>
+              <button type="button" class="btn-small" onclick="toggleTravelEditor(null)">Cancel</button>
+            </div>
+          </div>
+        `
+        : "";
+
+      return `
+        <div class="travel-card ${isMine ? "mine" : ""}">
+          <div class="meal-slot-top">
+            <div>
+              <div class="member-name">${escapeHtml(h.name)} (${h.members.length})</div>
+              ${statusSummary}
+            </div>
+            ${
+              canEdit && !isEditing
+                ? `<button type="button" class="btn-small ${isMine ? "primary" : ""}" onclick="toggleTravelEditor('${h.id}')">✏️ Update</button>`
+                : ""
+            }
+          </div>
+          ${editorHtml}
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function toggleTravelEditor(householdId) {
+  openTravelEditorHouseholdId =
+    openTravelEditorHouseholdId === householdId ? null : householdId;
+  renderItineraryTab();
+}
+
+function saveHouseholdTravel(householdId) {
+  const ev = getActiveEvent();
+  const attending =
+    document.getElementById(`travel-attending-${householdId}`).value === "yes";
+  const arrivalDate = document.getElementById(`travel-arr-date-${householdId}`).value;
+  const departureDate = document.getElementById(`travel-dep-date-${householdId}`).value;
+  const arrivalNote = document.getElementById(`travel-arr-note-${householdId}`).value.trim();
+  const departureNote = document.getElementById(`travel-dep-note-${householdId}`).value.trim();
+
+  if (attending && departureDate < arrivalDate) {
+    alert("Departure day needs to be on or after arrival day.");
+    return;
+  }
+
+  ev.travelPlans[householdId] = {
+    attending,
+    arrivalDate,
+    arrivalNote,
+    departureDate,
+    departureNote
+  };
+
+  openTravelEditorHouseholdId = null;
+  saveEventsData();
+  renderActiveEvent();
+}
+
+function renderRoomsSection(ev) {
+  const myHousehold = getCurrentHousehold();
+  const isAdmin = myHousehold.role === "Admin";
+
+  document.getElementById("itin-room-overview").textContent =
+    ev.roomNotes || "No general sleeping notes added yet.";
+
+  document.getElementById("itin-room-overview-editor").innerHTML = isAdmin
+    ? `
+      <div class="room-input-row">
+        <input
+          type="text"
+          id="general-room-notes-input"
+          value="${escapeHtml(ev.roomNotes || "")}"
+          placeholder="General room/RV notes..."
+        />
+        <button type="button" class="btn-small primary" onclick="saveGeneralRoomNotes()">Save Note</button>
+      </div>
+    `
+    : "";
+
+  document.getElementById("itin-rooms-list").innerHTML = households
+    .map((h) => {
+      const assigned = ev.roomAssignments?.[h.id] || "TBD";
+      const isMine = h.id === myHousehold.id;
+
+      return `
+        <div class="room-row">
+          <div class="meal-slot-top">
+            <div class="member-name">
+              ${escapeHtml(h.name)} ${isMine ? `<span class="diet-mini">You</span>` : ""}
+            </div>
+            <span class="muted-text" style="font-size: 12px;">${h.members.length} ppl</span>
+          </div>
+          ${
+            isAdmin
+              ? `
+                <div class="room-input-row">
+                  <input
+                    type="text"
+                    id="room-assign-${h.id}"
+                    value="${escapeHtml(assigned)}"
+                    placeholder="Assign bedroom, bunk room, or RV spot..."
+                  />
+                  <button type="button" class="btn-small" onclick="saveHouseholdRoom('${h.id}')">Save</button>
+                </div>
+              `
+              : `<div class="muted-text" style="font-size: 13px;">🛏️ ${escapeHtml(assigned)}</div>`
+          }
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function saveGeneralRoomNotes() {
+  const ev = getActiveEvent();
+  const val = document.getElementById("general-room-notes-input").value.trim();
+  ev.roomNotes = val;
+  saveEventsData();
+  renderActiveEvent();
+}
+
+function saveHouseholdRoom(householdId) {
+  const ev = getActiveEvent();
+  const val = document.getElementById(`room-assign-${householdId}`).value.trim();
+  ev.roomAssignments[householdId] = val || "TBD";
+  saveEventsData();
+  renderActiveEvent();
+}
+
+function renderIdeasBoard(ev) {
+  const myHousehold = getCurrentHousehold();
+  const myShort = myHousehold.shortName;
+  const isAdmin = myHousehold.role === "Admin";
+  const container = document.getElementById("itin-ideas-list");
+
+  const ideas = [...(ev.ideasBoard || [])].sort(
+    (a, b) => (b.votes?.length || 0) - (a.votes?.length || 0)
+  );
+
+  if (ideas.length === 0) {
+    container.innerHTML = `<p class="muted-text">No activity ideas pitched yet — post the first one above!</p>`;
+    return;
+  }
+
+  const dayOptions = (ev.itineraryDays || [])
+    .map((d) => `<option value="${d.date}">${formatShortDay(d.date)}</option>`)
+    .join("");
+
+  container.innerHTML = ideas
+    .map((idea) => {
+      const votes = idea.votes || [];
+      const hasVoted = votes.includes(myShort);
+      const isScheduling = openScheduleIdeaId === idea.id;
+
+      return `
+        <div class="idea-row">
+          <div class="idea-top">
+            <div>
+              <div class="idea-text">${escapeHtml(idea.text)}</div>
+              <div class="idea-meta">
+                Pitched by ${escapeHtml(idea.addedBy)}${votes.length ? ` • Liked by ${votes.map(escapeHtml).join(", ")}` : ""}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="vote-btn ${hasVoted ? "voted" : ""}"
+              onclick="toggleIdeaVote('${idea.id}')"
+            >
+              👍 ${votes.length}
+            </button>
+          </div>
+
+          ${
+            isAdmin
+              ? `
+                <div class="meal-actions-row">
+                  <button type="button" class="btn-small" onclick="toggleScheduleIdea('${idea.id}')">
+                    ${isScheduling ? "Close" : "📅 Add to Schedule"}
+                  </button>
+                  <button type="button" class="btn-small danger" onclick="deleteIdea('${idea.id}')">Remove</button>
+                </div>
+              `
+              : ""
+          }
+
+          ${
+            isScheduling
+              ? `
+                <div class="inline-add-box">
+                  <div class="inline-add-row">
+                    <select id="sched-idea-date-${idea.id}">${dayOptions}</select>
+                    <input type="text" id="sched-idea-time-${idea.id}" placeholder="Time (e.g., 8:00 PM)" />
+                  </div>
+                  <button type="button" class="btn-small primary" onclick="promoteIdeaToSchedule('${idea.id}')">
+                    Confirm on Itinerary
+                  </button>
+                </div>
+              `
+              : ""
+          }
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function addIdeaToBoard() {
+  const input = document.getElementById("new-idea-input");
+  const text = input.value.trim();
+  if (!text) {
+    alert("Type an activity or game idea first.");
+    return;
+  }
+
+  const ev = getActiveEvent();
+  const myShort = getCurrentHousehold().shortName;
+  ev.ideasBoard.push({
+    id: "idea-" + Date.now(),
+    text,
+    addedBy: myShort,
+    votes: [myShort]
+  });
+
+  input.value = "";
+  saveEventsData();
+  renderItineraryTab();
+}
+
+function toggleIdeaVote(ideaId) {
+  const ev = getActiveEvent();
+  const idea = (ev.ideasBoard || []).find((i) => i.id === ideaId);
+  if (!idea) return;
+
+  const myShort = getCurrentHousehold().shortName;
+  idea.votes = idea.votes || [];
+  if (idea.votes.includes(myShort)) {
+    idea.votes = idea.votes.filter((v) => v !== myShort);
+  } else {
+    idea.votes.push(myShort);
+  }
+
+  saveEventsData();
+  renderItineraryTab();
+}
+
+function toggleScheduleIdea(ideaId) {
+  openScheduleIdeaId = openScheduleIdeaId === ideaId ? null : ideaId;
+  renderItineraryTab();
+}
+
+function promoteIdeaToSchedule(ideaId) {
+  const ev = getActiveEvent();
+  const idea = (ev.ideasBoard || []).find((i) => i.id === ideaId);
+  if (!idea) return;
+
+  const dateVal = document.getElementById(`sched-idea-date-${ideaId}`).value;
+  const timeVal = document.getElementById(`sched-idea-time-${ideaId}`).value.trim();
+  const day = (ev.itineraryDays || []).find((d) => d.date === dateVal);
+  if (!day) return;
+
+  day.items.push({
+    id: "it-" + Date.now(),
+    time: timeVal,
+    title: idea.text,
+    note: `From Ideas Board (pitched by ${idea.addedBy})`
+  });
+
+  openScheduleIdeaId = null;
+  itinerarySubview = "schedule";
+  selectedItineraryDay = dateVal;
+  saveEventsData();
+  renderItineraryTab();
+}
+
+function deleteIdea(ideaId) {
+  const ev = getActiveEvent();
+  ev.ideasBoard = (ev.ideasBoard || []).filter((i) => i.id !== ideaId);
+  saveEventsData();
+  renderItineraryTab();
+}
+
 // ===== EVENT SETUP MODAL & CLONING LOGIC =====
 function openEventSetupModal(mode = "edit") {
   setupMode = mode;
@@ -944,7 +1610,6 @@ function populateSetupFormFromEvent(sourceEvent, isClone) {
 
   draftMealDays = JSON.parse(JSON.stringify(sourceEvent.mealDays || []));
   if (isClone) {
-    // Keep meal modes, dish ideas & portion notes; clear past chef sign-ups
     draftMealDays.forEach((day) => {
       ["breakfast", "lunch", "dinner"].forEach((slotKey) => {
         day[slotKey].chef = day[slotKey].mode === "communal" ? "Potluck" : "";
@@ -1088,6 +1753,7 @@ function saveEventFromModal() {
     const idx = events.findIndex((e) => e.id === activeEventId);
     if (idx !== -1) {
       events[idx] = { ...events[idx], ...commonFields };
+      ensureEventLogisticsFields(events[idx]);
     }
   } else if (setupMode === "clone") {
     const sourceId = document.getElementById("clone-source-select").value;
@@ -1099,11 +1765,17 @@ function saveEventFromModal() {
       });
     });
 
+    const clonedIdeas = JSON.parse(JSON.stringify(sourceEv.ideasBoard || [])).map(
+      (idea) => ({ ...idea, votes: [] })
+    );
+
     const newEvent = {
       id: "evt-" + Date.now(),
       ...commonFields,
-      communalLists: clonedCommunal
+      communalLists: clonedCommunal,
+      ideasBoard: clonedIdeas
     };
+    ensureEventLogisticsFields(newEvent);
     events.push(newEvent);
     activeEventId = newEvent.id;
   } else {
@@ -1112,6 +1784,7 @@ function saveEventFromModal() {
       ...commonFields,
       communalLists: []
     };
+    ensureEventLogisticsFields(newEvent);
     events.push(newEvent);
     activeEventId = newEvent.id;
   }
@@ -1296,7 +1969,7 @@ function toggleDietary(householdId, memberId, tag) {
   }
   saveFamilyData();
   renderFamilyDirectory(document.getElementById("family-search").value);
-  renderMealsSummaryBanner();
+  renderMealsTab();
 }
 
 function changeHouseholdRole(householdId, newRole) {
@@ -1388,6 +2061,8 @@ function setupEventModalListeners() {
     localStorage.setItem(STORAGE_KEY_ACTIVE_EVENT_ID, activeEventId);
     openMealEditorKey = null;
     selectedMealDay = "all";
+    selectedItineraryDay = "all";
+    openTravelEditorHouseholdId = null;
     renderActiveEvent();
   });
 }

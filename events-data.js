@@ -24,7 +24,7 @@ const DEFAULT_EVENTS = [
     address: "Capitol Reef National Park, Torrey, UT",
     wifiInfo: "Add rental Wi-Fi name & password in Event Setup",
     checkinNotes: "Dad & Mom arriving Wednesday with RV in tow; Peties arriving Wednesday morning.",
-    roomNotes: "Luke will post room assignments here (RV + cabin bedrooms + air mattresses).",
+    roomNotes: "RV parked outside + main cabin bedrooms & air mattresses.",
     mealDays: [
       {
         date: "2026-11-25",
@@ -136,6 +136,70 @@ const DEFAULT_EVENTS = [
           { name: "Napkins & Forks", claimedBy: "Leah/Kenley", dietary: [] }
         ]
       }
+    ],
+    // Milestone 4B: Day-by-Day Itinerary, Travel Plans, Rooms & Ideas Board
+    itineraryDays: [
+      {
+        date: "2026-11-25",
+        items: [
+          { id: "it-1", time: "Morning", title: "Peties arriving", note: "Peterson family rolling in first" },
+          { id: "it-2", time: "Afternoon", title: "Dad & Mom arriving with RV in tow", note: "Settle in & hook up RV" },
+          { id: "it-3", time: "Afternoon", title: "Tall Wells arriving", note: "Unpack & Carnitas dinner" }
+        ]
+      },
+      {
+        date: "2026-11-26",
+        items: [
+          { id: "it-4", time: "10:00 AM", title: "Ladies Refit! 💃", note: "Morning group workout" },
+          { id: "it-5", time: "2:00 PM", title: "Thanksgiving Dinner Feast", note: "Big communal family meal" },
+          { id: "it-6", time: "4:00 PM", title: "Family Pictures", note: "Group & household photos while dressed up" },
+          { id: "it-7", time: "7:00 PM", title: "Family Games Night", note: "Pando, Ravine, Panda Royale & Sounds Fishy" }
+        ]
+      },
+      {
+        date: "2026-11-27",
+        items: [
+          { id: "it-8", time: "10:00 AM", title: "Men's Bench Press Competition 💪", note: "Max bench showdown" },
+          { id: "it-9", time: "1:30 PM", title: "Hike to Capitol Reef", note: "Weather permitting" },
+          { id: "it-10", time: "7:00 PM", title: "Come, Follow Me Family Night", note: "Evening devotional & treats" }
+        ]
+      },
+      {
+        date: "2026-11-28",
+        items: [
+          { id: "it-11", time: "4:00 PM", title: "Kids Christmas Piano \"Recital\"", note: "Holiday music showcase" }
+        ]
+      },
+      {
+        date: "2026-11-29",
+        items: [
+          { id: "it-12", time: "Morning", title: "Breakfast Burritos & Pack Up", note: "Clean up rental & load cars" },
+          { id: "it-13", time: "Midday", title: "Departures", note: "Mom & Dad after church; Peties to Hanksville; Allens heading home" }
+        ]
+      }
+    ],
+    travelPlans: {
+      "original-wells": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Arriving with RV in tow", departureDate: "2026-11-29", departureNote: "Heading home after church" },
+      "steck": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday arrival", departureDate: "2026-11-29", departureNote: "Sunday departure" },
+      "anderson": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday arrival", departureDate: "2026-11-29", departureNote: "Sunday departure" },
+      "tall-wells": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday afternoon", departureDate: "2026-11-29", departureNote: "Sunday departure" },
+      "peterson": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday morning", departureDate: "2026-11-29", departureNote: "Heading for Hanksville" },
+      "wells": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday arrival", departureDate: "2026-11-29", departureNote: "Sunday departure" },
+      "allen": { attending: true, arrivalDate: "2026-11-25", arrivalNote: "Wednesday arrival", departureDate: "2026-11-29", departureNote: "Leaving Sunday" }
+    },
+    roomAssignments: {
+      "original-wells": "RV outside (self-contained)",
+      "steck": "TBD — Luke will confirm",
+      "anderson": "TBD — Luke will confirm",
+      "tall-wells": "TBD — Luke will confirm",
+      "peterson": "TBD — Luke will confirm",
+      "wells": "TBD — Luke will confirm",
+      "allen": "TBD — Luke will confirm"
+    },
+    ideasBoard: [
+      { id: "idea-1", text: "Family trivia night hosted by Luke and Josie", addedBy: "Luke/Josie", votes: ["Luke/Josie", "Larissa/Scott"] },
+      { id: "idea-2", text: "Max bench press competition 💪", addedBy: "Landon/Lisa", votes: ["Landon/Lisa", "Luke/Josie"] },
+      { id: "idea-3", text: "Refit dance workout for the ladies 💃", addedBy: "Leah/Kenley", votes: ["Leah/Kenley", "Lacey/John", "Loni/John"] }
     ]
   }
 ];

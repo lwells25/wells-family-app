@@ -102,11 +102,60 @@
 
     <!-- TAB 3: ITINERARY & LOGISTICS -->
     <section id="tab-itinerary" class="tab-panel">
-      <div class="card">
-        <h2>Itinerary, Arrivals & Rooms</h2>
-        <p class="muted-text">
-          Coming in Milestone 4: Day-by-day schedule, household arrival/departure days, room assignments, and the family Ideas Board.
-        </p>
+      <!-- 4-Way Thumb Sub-Navigation -->
+      <div class="subnav-grid" id="itinerary-subnav">
+        <button type="button" class="subnav-btn active" onclick="setItinerarySubview('schedule')">📅 Schedule</button>
+        <button type="button" class="subnav-btn" onclick="setItinerarySubview('arrivals')">🚗 Arrivals</button>
+        <button type="button" class="subnav-btn" onclick="setItinerarySubview('rooms')">🛏️ Rooms</button>
+        <button type="button" class="subnav-btn" onclick="setItinerarySubview('ideas')">💡 Ideas</button>
+      </div>
+
+      <!-- SUBVIEW 1: DAY-BY-DAY SCHEDULE -->
+      <div id="itin-panel-schedule" class="itin-subpanel active">
+        <div class="day-filter-strip" id="itin-day-strip"></div>
+        <div id="itin-schedule-list"></div>
+      </div>
+
+      <!-- SUBVIEW 2: ARRIVALS & DEPARTURES -->
+      <div id="itin-panel-arrivals" class="itin-subpanel">
+        <div class="portion-banner">
+          <strong>🚗 Household Travel & Daily Headcounts</strong>
+          <p>Update when your family arrives and leaves so daily meal headcounts adjust automatically.</p>
+        </div>
+        <div class="card" id="itin-arrivals-list"></div>
+      </div>
+
+      <!-- SUBVIEW 3: ROOM & RV ASSIGNMENTS -->
+      <div id="itin-panel-rooms" class="itin-subpanel">
+        <div class="card">
+          <h2>🛏️ Sleeping & RV Overview</h2>
+          <p class="muted-text" id="itin-room-overview"></p>
+          <div id="itin-room-overview-editor" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>Room Assignment by Household</h2>
+          <div id="itin-rooms-list"></div>
+        </div>
+      </div>
+
+      <!-- SUBVIEW 4: FAMILY IDEAS BOARD -->
+      <div id="itin-panel-ideas" class="itin-subpanel">
+        <div class="card">
+          <h2>💡 Pitch an Activity or Game Idea</h2>
+          <p class="muted-text" style="font-size: 12px; margin-bottom: 8px;">
+            Anyone can suggest ideas and vote with 👍. Admins can schedule top picks onto any day.
+          </p>
+          <div class="inline-add-row">
+            <input type="text" id="new-idea-input" placeholder="e.g., Talent show, Sunrise hike, Karaoke..." />
+            <button type="button" class="btn-small primary" onclick="addIdeaToBoard()">Post</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Family Ideas & Votes</h2>
+          <div id="itin-ideas-list"></div>
+        </div>
       </div>
     </section>
 

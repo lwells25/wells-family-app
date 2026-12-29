@@ -887,3 +887,223 @@ header p {
   border: 1px solid var(--border);
   font-size: 13px;
 }
+
+/* ===== MILESTONE 4B: ITINERARY, ARRIVALS, ROOMS & IDEAS ===== */
+.subnav-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.subnav-btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 9px 4px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+
+.subnav-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.itin-subpanel {
+  display: none;
+}
+
+.itin-subpanel.active {
+  display: block;
+}
+
+.day-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.headcount-chip {
+  background: var(--accent);
+  color: var(--primary-dark);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.activity-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.activity-time {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--primary-dark);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.activity-body {
+  flex: 1;
+}
+
+.activity-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.activity-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.inline-add-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-add-row {
+  display: flex;
+  gap: 6px;
+}
+
+.inline-add-box input,
+.inline-add-box select,
+.inline-add-box textarea {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-family: inherit;
+  width: 100%;
+}
+
+.travel-card {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+
+.travel-card:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.travel-card.mine {
+  background: var(--bg);
+  margin: 0 -10px;
+  padding: 12px 10px;
+  border-radius: 10px;
+}
+
+.travel-dates-line {
+  font-size: 13px;
+  margin-top: 4px;
+  color: var(--text);
+}
+
+.travel-notes-line {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.travel-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.room-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.room-row:first-of-type {
+  border-top: none;
+}
+
+.room-input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.room-input-row input {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.idea-row {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.idea-row:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.idea-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.idea-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.idea-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.vote-btn {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vote-btn.voted {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
