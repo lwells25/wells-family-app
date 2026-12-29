@@ -1,0 +1,246 @@
+/* Default & Thanksgiving Theme */
+:root,
+[data-theme="thanksgiving"] {
+  --bg: #fdf8f2;
+  --card: #ffffff;
+  --primary: #b85c38;
+  --primary-dark: #8f4326;
+  --accent: #fbe8d3;
+  --text: #2f241f;
+  --muted: #6e5d56;
+  --border: #eadfd5;
+}
+
+/* Future Event Themes (automatically loaded by each event) */
+[data-theme="christmas"] {
+  --bg: #f5f9f6;
+  --card: #ffffff;
+  --primary: #1f6f43;
+  --primary-dark: #144d2e;
+  --accent: #fde8e8;
+  --text: #1c2822;
+  --muted: #53665b;
+  --border: #d8e6dc;
+}
+
+[data-theme="summer"] {
+  --bg: #f4fafd;
+  --card: #ffffff;
+  --primary: #0077b6;
+  --primary-dark: #023e8a;
+  --accent: #e0f4ff;
+  --text: #1b263b;
+  --muted: #5c6b73;
+  --border: #d6e8f2;
+}
+
+[data-theme="camping"] {
+  --bg: #f6f7f2;
+  --card: #ffffff;
+  --primary: #4a6b3b;
+  --primary-dark: #334d27;
+  --accent: #e7eedf;
+  --text: #232b1f;
+  --muted: #5e6858;
+  --border: #dce2d5;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  padding-bottom: 90px;
+}
+
+.container {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* Event Header */
+header {
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+  color: white;
+  padding: 20px 16px;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+header h1 {
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+header p {
+  font-size: 14px;
+  opacity: 0.92;
+}
+
+.countdown-pill {
+  margin-top: 10px;
+  display: inline-block;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Household Bar */
+.household-bar {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.household-bar label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.household-bar select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: #fff;
+}
+
+.role-pill {
+  background: var(--accent);
+  color: var(--primary-dark);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* Cards & Panels */
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.card h2 {
+  font-size: 16px;
+  margin-bottom: 8px;
+  color: var(--primary-dark);
+}
+
+.muted-text {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.btn-primary {
+  display: block;
+  width: 100%;
+  text-align: center;
+  background: var(--primary);
+  color: white;
+  text-decoration: none;
+  border: none;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 12px;
+  cursor: pointer;
+}
+
+.commitment-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.commitment-item:last-child {
+  border-bottom: none;
+}
+
+/* Bottom Mobile Navigation */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 4px 12px;
+  z-index: 100;
+}
+
+.nav-btn {
+  background: none;
+  border: none;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-weight: 500;
+}
+
+.nav-btn .nav-icon {
+  font-size: 18px;
+}
+
+.nav-btn.active {
+  color: var(--primary);
+  font-weight: 700;
+}

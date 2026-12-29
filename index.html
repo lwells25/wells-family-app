@@ -4,183 +4,124 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Wells Family Gathering App</title>
-  <style>
-    /* Thanksgiving 2026 Event Theme */
-    :root {
-      --bg: #fdf8f2;
-      --card: #ffffff;
-      --primary: #b85c38;      /* Warm Autumn Rust */
-      --primary-dark: #8f4326;
-      --accent: #e09f3e;       /* Harvest Gold */
-      --text: #2f241f;
-      --muted: #6e5d56;
-      --border: #eadfd5;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      padding-bottom: 80px;
-    }
-
-    .container {
-      max-width: 480px;
-      margin: 0 auto;
-      padding: 16px;
-    }
-
-    header {
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-      color: white;
-      padding: 20px 16px;
-      border-radius: 16px;
-      margin-bottom: 16px;
-      box-shadow: 0 4px 12px rgba(143, 67, 38, 0.2);
-    }
-
-    .badge {
-      display: inline-block;
-      background: rgba(255,255,255,0.2);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 8px;
-    }
-
-    header h1 { font-size: 24px; margin-bottom: 4px; }
-    header p { font-size: 14px; opacity: 0.9; }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 14px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
-    }
-
-    .card h2 {
-      font-size: 16px;
-      margin-bottom: 10px;
-      color: var(--primary-dark);
-    }
-
-    label {
-      display: block;
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    select {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      font-size: 15px;
-      background: #fff;
-      color: var(--text);
-    }
-
-    .btn-primary {
-      display: block;
-      width: 100%;
-      text-align: center;
-      background: var(--primary);
-      color: white;
-      text-decoration: none;
-      padding: 12px;
-      border-radius: 10px;
-      font-weight: 600;
-      margin-top: 10px;
-    }
-
-    .commitment-item {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 14px;
-    }
-    .commitment-item:last-child { border-bottom: none; }
-
-    /* Bottom Navigation Bar */
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: white;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-around;
-      padding: 10px 0 12px;
-    }
-
-    .nav-btn {
-      font-size: 12px;
-      color: var(--muted);
-      text-align: center;
-      font-weight: 500;
-    }
-    .nav-btn.active {
-      color: var(--primary);
-      font-weight: 700;
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="container">
+    <!-- Event Header (Theme & details load automatically from active event) -->
     <header>
-      <div class="badge">🍂 Thanksgiving Theme</div>
-      <h1>Thanksgiving 2026</h1>
-      <p>Wed, Nov 25 – Sun, Nov 29 • 7 Households (38 Total)</p>
+      <div class="header-top">
+        <span class="badge" id="event-theme-badge">🍂 Thanksgiving Theme</span>
+      </div>
+      <h1 id="event-title">Thanksgiving 2026</h1>
+      <p id="event-meta">Wed, Nov 25 – Sun, Nov 29 • 7 Households (38 Total)</p>
+      <div class="countdown-pill" id="event-countdown">Loading event status...</div>
     </header>
 
-    <div class="card">
-      <h2>Viewing As</h2>
-      <label for="household">Pick your family household:</label>
-      <select id="household" onchange="updateHousehold()">
-        <option value="Original Wells (Lance/Lisa)">Original Wells (Lance/Lisa)</option>
-        <option value="Steck (Leah/Kenley)">Steck (Leah/Kenley)</option>
-        <option value="Anderson (Lacey/John)">Anderson (Lacey/John)</option>
-        <option value="Tall Wells (Landon/Lisa)">Tall Wells (Landon/Lisa)</option>
-        <option value="Peterson (Loni/John)">Peterson (Loni/John)</option>
-        <option value="Wells (Luke/Josie)">Wells (Luke/Josie)</option>
-        <option value="Allen (Larissa/Scott)">Allen (Larissa/Scott)</option>
-      </select>
-    </div>
-
-    <div class="card">
-      <h2>Event Location</h2>
-      <p style="font-size: 14px; color: var(--muted);">Add Airbnb / Campsite address here in event setup.</p>
-      <a class="btn-primary" href="https://maps.google.com/?q=Capitol+Reef+National+Park,+UT" target="_blank">
-        🧭 Navigate to Gathering
-      </a>
-    </div>
-
-    <div class="card">
-      <h2 id="commitments-title">My Household's Commitments</h2>
-      <div id="commitments-list">
-        <div class="commitment-item">🦃 Sign-ups will appear here once we connect the Meals tab!</div>
+    <!-- Persistent Household Picker -->
+    <div class="household-bar">
+      <div style="flex: 1;">
+        <label for="household-select">Viewing & Signing Up As:</label>
+        <select id="household-select">
+          <option value="Original Wells (Lance/Lisa)">Original Wells (Lance/Lisa)</option>
+          <option value="Steck (Leah/Kenley)">Steck (Leah/Kenley)</option>
+          <option value="Anderson (Lacey/John)">Anderson (Lacey/John)</option>
+          <option value="Tall Wells (Landon/Lisa)">Tall Wells (Landon/Lisa)</option>
+          <option value="Peterson (Loni/John)">Peterson (Loni/John)</option>
+          <option value="Wells (Luke/Josie)">Wells (Luke/Josie)</option>
+          <option value="Allen (Larissa/Scott)">Allen (Larissa/Scott)</option>
+        </select>
       </div>
+      <span class="role-pill" id="role-badge">Admin</span>
     </div>
+
+    <!-- TAB 1: HOME HUB -->
+    <section id="tab-home" class="tab-panel active">
+      <div class="card">
+        <h2>Gathering Location & Details</h2>
+        <p class="muted-text" id="location-name">Capitol Reef Area Gathering</p>
+        <p class="muted-text" id="location-notes" style="margin-top: 4px;">
+          Address, Wi-Fi, and room notes will be editable in Event Setup.
+        </p>
+        <a class="btn-primary" id="navigate-btn" href="https://maps.google.com/?q=Capitol+Reef+National+Park,+UT" target="_blank">
+          🧭 Navigate to Gathering
+        </a>
+      </div>
+
+      <div class="card">
+        <h2 id="commitments-title">My Household's Commitments</h2>
+        <div id="commitments-list">
+          <div class="commitment-item">🦃 Meal and potluck items you claim will summarize right here.</div>
+          <div class="commitment-item">🎲 Shared games and gear assigned to your household will appear here.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MEALS & SIGN-UPS -->
+    <section id="tab-meals" class="tab-panel">
+      <div class="card">
+        <h2>Meals & Potluck Sign-Ups</h2>
+        <p class="muted-text">
+          Coming in Milestone 4: Daily Breakfast, Lunch, and Dinner slots (Single Household, Communal Potluck, or On Your Own) with dietary icons (GF, DF, NF, V) and past portion notes.
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 3: ITINERARY & LOGISTICS -->
+    <section id="tab-itinerary" class="tab-panel">
+      <div class="card">
+        <h2>Itinerary, Arrivals & Rooms</h2>
+        <p class="muted-text">
+          Coming in Milestone 4: Day-by-day schedule, household arrival/departure days, room assignments, and the family Ideas Board.
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 4: GROCERY & PACKING LISTS -->
+    <section id="tab-lists" class="tab-panel">
+      <div class="card">
+        <h2>Smart Grocery & Shared Gear Lists</h2>
+        <p class="muted-text">
+          Coming in Milestone 4: Auto-generated grocery checklist from your meal sign-ups plus shared family packing & game inventory.
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 5: FAMILY DIRECTORY -->
+    <section id="tab-family" class="tab-panel">
+      <div class="card">
+        <h2>Wells Family Directory (38 Members)</h2>
+        <p class="muted-text">
+          Next up in Milestone 2: All 7 households with auto-calculated ages, upcoming birthdays, shirt size totals, and dietary tags.
+        </p>
+      </div>
+    </section>
   </div>
 
+  <!-- Clickable 5-Tab Bottom Navigation -->
   <nav class="bottom-nav">
-    <div class="nav-btn active">Home</div>
-    <div class="nav-btn">Meals</div>
-    <div class="nav-btn">Itinerary</div>
-    <div class="nav-btn">Lists</div>
-    <div class="nav-btn">Family</div>
+    <button class="nav-btn active" data-tab="home">
+      <span class="nav-icon">🏠</span>
+      <span>Home</span>
+    </button>
+    <button class="nav-btn" data-tab="meals">
+      <span class="nav-icon">🍽️</span>
+      <span>Meals</span>
+    </button>
+    <button class="nav-btn" data-tab="itinerary">
+      <span class="nav-icon">📅</span>
+      <span>Itinerary</span>
+    </button>
+    <button class="nav-btn" data-tab="lists">
+      <span class="nav-icon">✅</span>
+      <span>Lists</span>
+    </button>
+    <button class="nav-btn" data-tab="family">
+      <span class="nav-icon">👨‍👩‍👧‍👦</span>
+      <span>Family</span>
+    </button>
   </nav>
 
-  <script>
-    function updateHousehold() {
-      const selected = document.getElementById("household").value;
-      document.getElementById("commitments-title").innerText = selected + " Commitments";
-    }
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>
